@@ -14,8 +14,8 @@ final class EnregistreurTests: XCTestCase {
         fichier = dossier.appending(path: "clip.mov")
     }
 
-    private func enregistreur(angle: CGFloat = 0) throws -> Enregistreur {
-        try Enregistreur(vers: fichier, taille: CGSize(width: 640, height: 360), options: Options(), angle: angle, codec: .h264)
+    private func enregistreur(angle: CGFloat = 0, options: Options = Options()) throws -> Enregistreur {
+        try Enregistreur(vers: fichier, taille: CGSize(width: 640, height: 360), options: options, angle: angle, codec: .h264)
     }
 
     private func image(_ numero: Int) -> CMSampleBuffer {
@@ -79,6 +79,30 @@ final class EnregistreurTests: XCTestCase {
         _ = try await e.terminer()
         let lisible = try await AVURLAsset(url: fichier).load(.isPlayable)
         XCTAssertTrue(lisible)
+    }
+
+    /// Micro refusé et durée max poussée à fond : l'écrivain ne doit pas attendre un son qui ne viendra jamais.
+    func test_trois_secondes_sans_micro() async throws {
+        var options = Options()
+        options.dureeMaxFilmee = 30
+        let e = try enregistreur(options: options)
+        try await filmer(e, 95, son: false)
+        let ms = try await e.terminer()
+        XCTAssertEqual(ms, 3000, accuracy: 34)
+        let images = try await compterImages()
+        XCTAssertEqual(images, 90, accuracy: 2)
+    }
+
+    private func compterImages() async throws -> Int {
+        let actif = AVURLAsset(url: fichier)
+        let piste = try await actif.loadTracks(withMediaType: .video)[0]
+        let lecteur = try AVAssetReader(asset: actif)
+        let sortie = AVAssetReaderTrackOutput(track: piste, outputSettings: nil)
+        lecteur.add(sortie)
+        lecteur.startReading()
+        var nombre = 0
+        while let tampon = sortie.copyNextSampleBuffer() { nombre += CMSampleBufferGetNumSamples(tampon) }
+        return nombre
     }
 
     func test_tenu_debout() async throws {

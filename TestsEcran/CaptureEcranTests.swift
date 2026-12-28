@@ -18,6 +18,17 @@ final class CaptureEcranTests: XCTestCase {
         capturer(app, "capture-refusee")
     }
 
+    /// Sans vraie caméra la prise échoue, mais le message dit lequel des deux gestes a été compris.
+    func test_tap_et_appui_long() {
+        let app = lancer("-camera", "image")
+        app.buttons["Déclencheur"].tap()
+        XCTAssertTrue(app.staticTexts["Photo non enregistrée"].waitForExistence(timeout: 10))
+        app.buttons["Compris"].tap()
+        XCTAssertTrue(app.staticTexts["Photo non enregistrée"].waitForNonExistence(timeout: 5))
+        app.buttons["Déclencheur"].press(forDuration: 2)
+        XCTAssertTrue(app.staticTexts["Vidéo non enregistrée"].waitForExistence(timeout: 10))
+    }
+
     /// Une image fixe tient lieu de caméra, pour comparer l'écran à la maquette.
     func test_apparence_avec_image() {
         var app = lancer("-apparence", "sombre", "-camera", "image")
