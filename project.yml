@@ -1,0 +1,38 @@
+name: Souvenirs
+options: { deploymentTarget: { iOS: "17.4" } }
+settings:
+  base: { SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1", MARKETING_VERSION: "0.0.0", CURRENT_PROJECT_VERSION: "1" }
+targets:
+  Souvenirs:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: re.souvenirs.quotidien } }
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Souvenirs
+        CFBundleDevelopmentRegion: fr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: Pour prendre tes photos et tes clips.
+        NSMicrophoneUsageDescription: Pour enregistrer le son de tes clips.
+        NSPhotoLibraryUsageDescription: Pour ranger une copie de tes souvenirs et tes vidéos dans un album.
+  SouvenirsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings: { base: { GENERATE_INFOPLIST_FILE: "YES" } }
+    dependencies: [{ target: Souvenirs }]
+  SouvenirsEcrans:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [TestsEcran]
+    settings: { base: { GENERATE_INFOPLIST_FILE: "YES" } }
+    dependencies: [{ target: Souvenirs }]
+schemes:
+  Souvenirs:
+    build: { targets: { Souvenirs: all } }
+    test: { config: Debug, targets: [SouvenirsTests, SouvenirsEcrans] }

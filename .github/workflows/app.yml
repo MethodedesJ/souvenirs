@@ -1,0 +1,49 @@
+name: App
+on:
+  push: { branches: [main], tags: ["v*.*.*"] }
+permissions: { contents: read }
+env: { HOMEBREW_NO_AUTO_UPDATE: "1" }
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s scripts
+      - run: brew install xcodegen && xcodegen generate
+      - name: Tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project Souvenirs.xcodeproj -scheme Souvenirs \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -resultBundlePath tests.xcresult | xcbeautify --renderer github-actions
+      - if: always()
+        run: xcrun xcresulttool export attachments --path tests.xcresult --output-path captures
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: captures, path: captures, if-no-files-found: ignore }
+  publier:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: tests
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refuser une version qui n'augmente pas
+        run: |
+          derniere=$(gh release view --json tagName -q .tagName 2>/dev/null || echo v0.0.0)
+          test "$derniere" != "$TAG"
+          test "$(printf '%s\n%s\n' "$derniere" "$TAG" | sort -V | tail -1)" = "$TAG"
+      - run: brew install xcodegen && xcodegen generate
+      - name: Compiler sans signer
+        run: |
+          set -o pipefail
+          xcodebuild build -project Souvenirs.xcodeproj -scheme Souvenirs -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="${TAG#v}" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" | xcbeautify --renderer github-actions
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Souvenirs.app Payload/
+          zip -qry Souvenirs.ipa Payload
+      - run: python3 scripts/source.py Souvenirs.ipa "${TAG#v}" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" nouveautes.txt > source.json
+      - run: gh release create "$TAG" Souvenirs.ipa source.json --title "$TAG" --notes-file nouveautes.txt
