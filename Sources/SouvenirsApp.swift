@@ -72,6 +72,8 @@ struct Racine: View {
             .onChange(of: phase, initial: true) {
                 switch phase {
                 case .active:
+                    // Au tout premier affichage, la fenêtre peut ne pas exister encore.
+                    journal.options.apparence.appliquer()
                     if !moisOuvert { demarrer() }
                 case .background:
                     camera.interrompre()

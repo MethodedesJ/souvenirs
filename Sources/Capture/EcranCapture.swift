@@ -7,6 +7,7 @@ struct EcranCapture: View {
     let ouvrirMois: () -> Void
     /// Revient seul à faux si iOS interrompt le geste.
     @GestureState private var appuye = false
+    @State private var pose = false
 
     private var pris: Int { journal.parJour[journal.aujourdhui]?.count ?? 0 }
 
@@ -24,7 +25,20 @@ struct EcranCapture: View {
         }
         .foregroundStyle(Color.texte)
         .background(Color.fond.ignoresSafeArea())
-        .onChange(of: appuye) { if $1 { camera.appuyer() } else { camera.relacher() } }
+        .onChange(of: appuye) { if !$1 { lever() } }
+    }
+
+    /// Appelées par le geste lui-même : un tap très bref peut finir avant que l'écran n'ait vu `appuye` changer.
+    private func poser() {
+        guard !pose else { return }
+        pose = true
+        camera.appuyer()
+    }
+
+    private func lever() {
+        guard pose else { return }
+        pose = false
+        camera.relacher()
     }
 
     // MARK: Image
@@ -33,8 +47,8 @@ struct EcranCapture: View {
         Color.panneau
             .overlay {
                 switch camera.etat {
-                case .demande: EmptyView()
-                case .prete: image
+                // Montrée dès la demande : l'image paraît avec la première prise de vue, sans attendre le reste.
+                case .demande, .prete: image
                 case .refusee:
                     explication("Souvenirs a besoin de la caméra pour prendre tes photos et tes clips.") { BoutonReglages() }
                 case .interrompue: explication("La caméra n'est pas disponible pour le moment.") {
@@ -52,16 +66,16 @@ struct EcranCapture: View {
         if UserDefaults.standard.string(forKey: "camera") != nil {
             Image(uiImage: Demo.imageCamera).resizable().scaledToFill()
         } else {
-            ApercuCamera(session: camera.session)
+            ApercuCamera(couche: camera.apercu)
         }
         #else
-        ApercuCamera(session: camera.session)
+        ApercuCamera(couche: camera.apercu)
         #endif
     }
 
     private var etiquette: String? {
         guard camera.etat == .prete else { return nil }
-        if camera.filmeDepuis != nil { return nil }
+        if camera.filmeDepuis != nil { return camera.avis }
         return camera.avis ?? (pris == 0 ? "Tap : photo\nAppui long : vidéo" : nil)
     }
 
@@ -112,7 +126,10 @@ struct EcranCapture: View {
             .frame(width: 76, height: 76)
             .scaleEffect(appuye ? 0.92 : 1)
             .contentShape(.circle)
-            .gesture(DragGesture(minimumDistance: 0).updating($appuye) { _, etat, _ in etat = true })
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($appuye) { _, etat, _ in etat = true }
+                .onChanged { _ in poser() }
+                .onEnded { _ in lever() })
             .accessibilityElement()
             .accessibilityLabel("Déclencheur")
             .accessibilityHint("Prend une photo")
@@ -131,19 +148,23 @@ private struct Etiquette: View {
     }
 }
 
-/// L'image en direct.
+/// L'image en direct. La couche vient du moteur : cette vue ne fait que la montrer.
 private struct ApercuCamera: UIViewRepresentable {
-    let session: AVCaptureSession
+    let couche: AVCaptureVideoPreviewLayer
 
     final class Vue: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var couche: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.sublayers?.first?.frame = bounds
+            CATransaction.commit()
+        }
     }
 
     func makeUIView(context: Context) -> Vue {
         let vue = Vue()
-        vue.couche.session = session
-        vue.couche.videoGravity = .resizeAspectFill
+        vue.layer.addSublayer(couche)
         return vue
     }
 

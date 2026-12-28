@@ -4,7 +4,9 @@ struct Filmable: Hashable { let qualite: QualiteVideo, ips: Int }
 
 /// La session de caméra, entièrement sur sa propre file. `Camera` lui parle depuis l'écran.
 final class Moteur: NSObject, @unchecked Sendable {
-    let session = AVCaptureSession()
+    let session: AVCaptureSession
+    /// Reliée avant tout démarrage : l'ajouter à une session en route peut arrêter l'app.
+    let apercu: AVCaptureVideoPreviewLayer
 
     private let file = DispatchQueue(label: "souvenirs.camera", qos: .userInteractive)
     private let images = AVCaptureVideoDataOutput()
@@ -21,9 +23,14 @@ final class Moteur: NSObject, @unchecked Sendable {
     private var pret: Enregistreur?, adressePrete: URL?
     private var film: Enregistreur?, adresseFilm: URL?
     private var photos: [Int64: CheckedContinuation<Data, Error>] = [:]
+    private lazy var attente = Attente { [unowned self] in film != nil || !photos.isEmpty }
 
     init(adresse: @escaping @Sendable () -> URL) {
         self.adresse = adresse
+        let session = AVCaptureSession()
+        self.session = session
+        apercu = AVCaptureVideoPreviewLayer(session: session)
+        apercu.videoGravity = .resizeAspectFill
         super.init()
         images.setSampleBufferDelegate(self, queue: file)
         images.alwaysDiscardsLateVideoFrames = false
@@ -35,21 +42,29 @@ final class Moteur: NSObject, @unchecked Sendable {
 
     /// Règle la caméra et la met en route. Rend l'appareil utilisé, pour suivre l'orientation du téléphone.
     func demarrer(_ options: Options, _ position: AVCaptureDevice.Position, avecSon: Bool) async throws -> AVCaptureDevice {
-        try await surLaFile { [self] in
-            self.options = options
-            let appareil = try regler(position, avecSon: avecSon)
-            if !session.isRunning { session.startRunning() }
-            preparer()
-            return appareil
+        try await withCheckedThrowingContinuation { suite in
+            quandLibre { [self] in
+                self.options = options
+                suite.resume(with: Result {
+                    let appareil = try regler(position, avecSon: avecSon)
+                    if !session.isRunning { session.startRunning() }
+                    return appareil
+                })
+                preparer()
+            }
         }
     }
 
     func arreter() {
-        file.async { [self] in
+        quandLibre { [self] in
             pret?.jeter()
             pret = nil
             if session.isRunning { session.stopRunning() }
         }
+    }
+
+    private func quandLibre(_ action: @escaping () -> Void) {
+        file.async { [self] in attente.executer(action) }
     }
 
     func tourner(_ nouvel: CGFloat) {
@@ -140,12 +155,18 @@ final class Moteur: NSObject, @unchecked Sendable {
 
     /// Douze millions de points au plus : au-delà, l'iPhone met trop longtemps à enregistrer pour un simple tap.
     private static func dimensionsPhoto(_ format: AVCaptureDevice.Format) -> CMVideoDimensions? {
-        let tailles = format.supportedMaxPhotoDimensions.sorted { $0.width < $1.width }
-        return tailles.last { $0.width <= 4032 } ?? tailles.first
+        dimensionsPhoto(format.supportedMaxPhotoDimensions)
     }
 
+    static func dimensionsPhoto(_ possibles: [CMVideoDimensions]) -> CMVideoDimensions? {
+        let tailles = possibles.sorted { points($0) < points($1) }
+        return tailles.last { points($0) <= 12_600_000 } ?? tailles.first
+    }
+
+    private static func points(_ d: CMVideoDimensions) -> Int { Int(d.width) * Int(d.height) }
+
     private static func surface(_ format: AVCaptureDevice.Format) -> Int {
-        dimensionsPhoto(format).map { Int($0.width) * Int($0.height) } ?? 0
+        dimensionsPhoto(format).map(points) ?? 0
     }
 
     // MARK: Film
@@ -158,12 +179,13 @@ final class Moteur: NSObject, @unchecked Sendable {
         }
     }
 
-    func jeter() {
-        file.async { [self] in
-            film?.jeter()
-            film = nil
-            preparer()
-        }
+    func jeter() { file.async { [self] in jeterFilm() } }
+
+    private func jeterFilm() {
+        film?.jeter()
+        film = nil
+        preparer()
+        attente.reprendre()
     }
 
     /// Attend les dernières images et le dernier son, encore en route, puis ferme le fichier.
@@ -177,7 +199,12 @@ final class Moteur: NSObject, @unchecked Sendable {
         for _ in 0..<10 where try await !surLaFile({ enCours.complet }) { try? await Task.sleep(for: .milliseconds(50)) }
         try? await Task.sleep(for: .milliseconds(100))
         try await surLaFile { [self] in film = nil }
-        defer { file.async { [self] in preparer() } }
+        defer {
+            file.async { [self] in
+                preparer()
+                attente.reprendre()
+            }
+        }
         return (fichier, try await enCours.terminer())
     }
 
@@ -192,9 +219,11 @@ final class Moteur: NSObject, @unchecked Sendable {
 
     // MARK: Photo
 
+    /// Prend la photo d'un tap, puis jette le début de film qui l'accompagnait.
     func photographier(angle: CGFloat) async throws -> Data {
         try await withCheckedThrowingContinuation { suite in
             file.async { [self] in
+                defer { jeterFilm() }
                 // Sans liaison active, `capturePhoto` arrêterait l'app.
                 guard session.isRunning, let liaison = photo.connection(with: .video), liaison.isActive, liaison.isEnabled else {
                     return suite.resume(throwing: ErreurCapture.cameraIndisponible)
@@ -210,7 +239,10 @@ final class Moteur: NSObject, @unchecked Sendable {
     }
 
     private func rendre(_ id: Int64, _ resultat: Result<Data, Error>) {
-        file.async { [self] in photos.removeValue(forKey: id)?.resume(with: resultat) }
+        file.async { [self] in
+            photos.removeValue(forKey: id)?.resume(with: resultat)
+            attente.reprendre()
+        }
     }
 
     private func surLaFile<T>(_ corps: @escaping () throws -> T) async throws -> T {

@@ -206,7 +206,7 @@ struct EcranMois: View {
                 }
                 Task { if await journal.copierVideo(de: mois), etat != nil { etat = "Vidéo prête, enregistrée dans Photos" } }
             } catch {
-                // « Annuler » n'appelle pas de message : Mathis vient de le demander.
+                // « Annuler » n'appelle pas de message : on vient de le demander.
                 if !Task.isCancelled || UIApplication.shared.applicationState == .background {
                     journal.message = Message(titre: "Vidéo non créée", texte: error.localizedDescription)
                 }

@@ -15,6 +15,7 @@ final class Camera {
     private(set) var filmables: [Filmable] = []
 
     var session: AVCaptureSession { moteur.session }
+    var apercu: AVCaptureVideoPreviewLayer { moteur.apercu }
 
     private let journal: Journal
     private let moteur: Moteur
@@ -28,11 +29,13 @@ final class Camera {
 
     init(journal: Journal) {
         self.journal = journal
-        moteur = Moteur(adresse: journal.adresseTemporaire("mov"))
+        let adresses = journal.adresses
+        moteur = Moteur(adresse: { adresses("mov") })
         let centre = NotificationCenter.default
         for nom in [AVCaptureSession.wasInterruptedNotification, AVCaptureSession.interruptionEndedNotification, AVCaptureSession.runtimeErrorNotification] {
-            centre.addObserver(forName: nom, object: session, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.sessionChangee(nom) }
+            centre.addObserver(forName: nom, object: session, queue: .main) { [weak self] avis in
+                let raison = (avis.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int).flatMap(AVCaptureSession.InterruptionReason.init)
+                MainActor.assumeIsolated { self?.sessionChangee(nom, raison) }
             }
         }
     }
@@ -92,13 +95,14 @@ final class Camera {
         }]
     }
 
-    private func sessionChangee(_ nom: Notification.Name) {
+    private func sessionChangee(_ nom: Notification.Name, _ raison: AVCaptureSession.InterruptionReason?) {
         switch nom {
         case AVCaptureSession.wasInterruptedNotification:
             interrompre()
-            etat = .interrompue
+            // Quitter l'app interrompt aussi la caméra : rien à en dire, elle repart au retour.
+            if raison != .videoDeviceNotAvailableInBackground { etat = .interrompue }
         case AVCaptureSession.interruptionEndedNotification:
-            etat = .prete
+            if etat == .interrompue { etat = .prete }
         default:
             Task { await lancer(avecSon: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized) }
         }
@@ -132,22 +136,25 @@ final class Camera {
         let prisLe = filmeDepuis ?? Date()
         limite?.cancel()
         filmeDepuis = nil
+        avis = nil
         switch action {
         case .rien:
             break
         case .commencerFilm:
-            avis = nil
+            effacement?.cancel()
             filmeDepuis = Date()
             moteur.commencer()
             let duree = journal.options.dureeMaxFilmee * 100
             limite = Task {
-                try? await Task.sleep(for: .milliseconds(duree))
+                try? await Task.sleep(for: .seconds(GesteCapture.seuil))
+                if Task.isCancelled { return }
+                avis = "Ça filme"
+                try? await Task.sleep(for: .milliseconds(duree) - .seconds(GesteCapture.seuil))
                 if !Task.isCancelled { executer(geste.dureeMaxAtteinte(), leve: false) }
             }
         case .jeterFilm:
             moteur.jeter()
         case .prendrePhoto:
-            moteur.jeter()
             Task { await enregistrerPhoto(prisLe) }
         case .terminerFilm:
             Task { await enregistrerFilm(prisLe, leve: leve) }
@@ -158,9 +165,14 @@ final class Camera {
         await enregistrer("Photo") { [self] in
             let brute = try await moteur.photographier(angle: orientation?.videoRotationAngleForHorizonLevelCapture ?? 90)
             let qualite = journal.options.qualitePhoto
-            let (donnees, suffixe) = try await Task.detached { try compresser(brute, qualite) }.value
-            let fichier = journal.temporaire(suffixe)
-            try donnees.write(to: fichier)
+            // Hors de l'écran principal : occupé, il manquerait un tap très bref.
+            let adresses = journal.adresses
+            let fichier = try await Task.detached {
+                let (donnees, suffixe) = try compresser(brute, qualite)
+                let fichier = adresses(suffixe)
+                try donnees.write(to: fichier)
+                return fichier
+            }.value
             try journal.ajouter(fichier, genre: .photo, prisLe: prisLe)
         }
     }

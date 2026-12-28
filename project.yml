@@ -35,4 +35,4 @@ targets:
 schemes:
   Souvenirs:
     build: { targets: { Souvenirs: all } }
-    test: { config: Debug, targets: [SouvenirsTests, SouvenirsEcrans] }
+    test: { config: Debug, debugEnabled: false, targets: [SouvenirsTests, SouvenirsEcrans] }

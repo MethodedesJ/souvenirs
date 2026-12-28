@@ -1,6 +1,6 @@
 import Foundation
 
-/// Les choix de Mathis, séparés pour chaque mode.
+/// Les choix faits à la main, séparés pour chaque mode.
 struct Coches: Codable, Equatable {
     private var decoches: Set<String> = []
     /// Par jour, l'identifiant choisi. La chaîne vide veut dire « aucun ».

@@ -40,10 +40,8 @@ final class Journal {
     }
 
     func temporaire(_ suffixe: String) -> URL { bibliotheque.temporaire(suffixe) }
-    /// La même chose, utilisable depuis la file de la caméra.
-    func adresseTemporaire(_ suffixe: String) -> @Sendable () -> URL {
-        { [bibliotheque] in bibliotheque.temporaire(suffixe) }
-    }
+    /// La même chose, utilisable hors de l'écran principal.
+    var adresses: @Sendable (String) -> URL { { [bibliotheque] in bibliotheque.temporaire($0) } }
     func video(de mois: Mois) -> URL { bibliotheque.video(de: mois) }
 
     @discardableResult
