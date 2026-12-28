@@ -109,9 +109,9 @@ struct MagasinOptions {
         o.cadrage = choix("cadrage", o.cadrage)
         o.sonGarde = reglages.object(forKey: "sonGarde") as? Bool ?? o.sonGarde
         o.dateAffichee = reglages.object(forKey: "dateAffichee") as? Bool ?? o.dateAffichee
-        o.qualiteFinale = choix("qualiteFinale", o.qualiteFinale)
+        o.qualiteFinale = QualiteVideo(rawValue: reglages.integer(forKey: "qualiteFinale")) ?? o.qualiteFinale
         o.qualitePhoto = choix("qualitePhoto", o.qualitePhoto)
-        o.qualiteVideo = choix("qualiteVideo", o.qualiteVideo)
+        o.qualiteVideo = QualiteVideo(rawValue: reglages.integer(forKey: "qualiteVideo")) ?? o.qualiteVideo
         o.imagesParSeconde = reglages.integer(forKey: "imagesParSeconde") == 60 ? 60 : 30
         o.compression = choix("compression", o.compression)
         o.finDeJournee = entier("finDeJournee", o.finDeJournee, Options.bornesFinDeJournee)
@@ -132,13 +132,19 @@ struct MagasinOptions {
         for (cle, valeur) in valeurs { reglages.set(valeur, forKey: cle) }
     }
 
-    private func choix<T: RawRepresentable>(_ cle: String, _ defaut: T) -> T {
-        (reglages.object(forKey: cle) as? T.RawValue).flatMap(T.init(rawValue:)) ?? defaut
+    /// Vrai la première fois seulement. Sert aux messages à ne dire qu'une fois.
+    func premiereFois(_ cle: String) -> Bool {
+        defer { reglages.set(true, forKey: "dit-\(cle)") }
+        return !reglages.bool(forKey: "dit-\(cle)")
+    }
+
+    private func choix<T: RawRepresentable<String>>(_ cle: String, _ defaut: T) -> T {
+        reglages.string(forKey: cle).flatMap(T.init(rawValue:)) ?? defaut
     }
 
     private func entier(_ cle: String, _ defaut: Int, _ bornes: ClosedRange<Int>) -> Int {
-        guard let valeur = reglages.object(forKey: cle) as? Int else { return defaut }
-        return min(max(valeur, bornes.lowerBound), bornes.upperBound)
+        guard reglages.object(forKey: cle) != nil else { return defaut }
+        return min(max(reglages.integer(forKey: cle), bornes.lowerBound), bornes.upperBound)
     }
 }
 

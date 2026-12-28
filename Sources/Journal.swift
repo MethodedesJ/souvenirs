@@ -6,24 +6,28 @@ import Observation
 final class Journal {
     var options: Options { didSet { magasin.ecrire(options) } }
     private(set) var parJour: [Jour: [Souvenir]] = [:]
-    /// Message à montrer à Mathis, dans une fenêtre.
-    var probleme: String?
+    /// Fenêtre à montrer sur l'écran du dessus.
+    var message: Message?
+    /// La dernière copie vers Photos. Elles passent une par une : deux à la fois créeraient deux albums.
+    private(set) var copie: Task<Bool, Never>?
 
     private var coches: Coches
     private let bibliotheque: Bibliotheque
     private let magasin: MagasinOptions
+    private let photos: CopiePhotos?
     private let maintenant: () -> Date
 
-    init(bibliotheque: Bibliotheque, magasin: MagasinOptions, maintenant: @escaping () -> Date = Date.init) {
+    init(bibliotheque: Bibliotheque, magasin: MagasinOptions, photos: CopiePhotos? = nil, maintenant: @escaping () -> Date = Date.init) {
         self.bibliotheque = bibliotheque
         self.magasin = magasin
+        self.photos = photos
         self.maintenant = maintenant
         options = magasin.lire()
         coches = bibliotheque.lireCoches()
         do {
             parJour = try bibliotheque.charger()
         } catch {
-            probleme = "Tes souvenirs n'ont pas pu être lus. Ferme l'app et rouvre-la. \(error.localizedDescription)"
+            message = Message(titre: "Souvenirs illisibles", texte: "Ferme l'app et rouvre-la. \(error.localizedDescription)")
         }
     }
 
@@ -36,6 +40,10 @@ final class Journal {
     }
 
     func temporaire(_ suffixe: String) -> URL { bibliotheque.temporaire(suffixe) }
+    /// La même chose, utilisable depuis la file de la caméra.
+    func adresseTemporaire(_ suffixe: String) -> @Sendable () -> URL {
+        { [bibliotheque] in bibliotheque.temporaire(suffixe) }
+    }
     func video(de mois: Mois) -> URL { bibliotheque.video(de: mois) }
 
     @discardableResult
@@ -44,6 +52,7 @@ final class Journal {
         let souvenir = try bibliotheque.ajouter(temporaire, genre: genre, prisLe: prisLe, jour: jour)
         parJour[jour, default: []].append(souvenir)
         parJour[jour]!.sort { UInt64($0.id)! < UInt64($1.id)! }
+        if options.copieDansPhotos { copier(souvenir.fichier, video: souvenir.estVideo, prisLe: prisLe) }
         return souvenir
     }
 
@@ -84,11 +93,40 @@ final class Journal {
         return "\(retenus.count) souvenir\(retenus.count > 1 ? "s" : ""), \(secondes((total + 50) / 100))"
     }
 
+    /// Vrai si la vidéo du mois est bien arrivée dans Photos.
+    func copierVideo(de mois: Mois) async -> Bool {
+        await copier(video(de: mois), video: true, prisLe: maintenant()).value
+    }
+
+    func premiereFois(_ cle: String) -> Bool { magasin.premiereFois(cle) }
+
+    @discardableResult
+    private func copier(_ fichier: URL, video: Bool, prisLe: Date) -> Task<Bool, Never> {
+        let precedente = copie
+        let nouvelle = Task<Bool, Never> {
+            _ = await precedente?.value
+            guard let photos else { return false }
+            do {
+                try await photos.enregistrer(fichier, video: video, prisLe: prisLe)
+                return true
+            } catch ErreurPhotos.refuse {
+                if premiereFois("photos") {
+                    message = Message(titre: "Copie dans Photos", texte: "Souvenirs n'a pas accès à Photos. Tes souvenirs restent dans l'app, sans copie.", reglages: true)
+                }
+            } catch {
+                message = Message(titre: "Copie dans Photos", texte: "La copie a échoué, l'original est bien dans l'app. \(error.localizedDescription)")
+            }
+            return false
+        }
+        copie = nouvelle
+        return nouvelle
+    }
+
     private func garderCoches() {
         do {
             try bibliotheque.ecrireCoches(coches)
         } catch {
-            probleme = "Tes coches n'ont pas pu être enregistrées. \(error.localizedDescription)"
+            message = Message(titre: "Coches non enregistrées", texte: error.localizedDescription)
         }
     }
 }

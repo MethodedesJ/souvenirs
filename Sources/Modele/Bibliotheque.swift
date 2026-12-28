@@ -35,7 +35,7 @@ extension Souvenir {
 }
 
 /// Les fichiers des souvenirs. Un dossier par jour, aucun index : perdre `coches.json` ne perd aucun souvenir.
-final class Bibliotheque {
+final class Bibliotheque: @unchecked Sendable {
     private let racine: URL
     private let disque = FileManager.default
 

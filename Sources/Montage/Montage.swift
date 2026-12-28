@@ -19,7 +19,13 @@ enum ErreurMontage: LocalizedError {
 struct Montage {
     let souvenirs: [Souvenir]
     let options: Options
-    var codec = AVVideoCodecType.hevc
+
+    /// Le simulateur n'encode pas toujours en HEVC.
+    #if targetEnvironment(simulator)
+    static let codec = AVVideoCodecType.h264
+    #else
+    static let codec = AVVideoCodecType.hevc
+    #endif
 
     private struct Clip { let actif: AVURLAsset, image: AVAssetTrack, son: AVAssetTrack?, plageSon: CMTimeRange, redresse: CGAffineTransform }
     private struct Etape { let souvenir: Souvenir, images: Int, clip: Clip? }
@@ -39,7 +45,7 @@ struct Montage {
         let ecrivain = try AVAssetWriter(outputURL: temporaire, fileType: .mp4)
         ecrivain.shouldOptimizeForNetworkUse = true
         let image = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: codec, AVVideoWidthKey: taille.width, AVVideoHeightKey: taille.height,
+            AVVideoCodecKey: Montage.codec, AVVideoWidthKey: taille.width, AVVideoHeightKey: taille.height,
             AVVideoColorPropertiesKey: [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
