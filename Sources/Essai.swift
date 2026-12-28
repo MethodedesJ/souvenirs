@@ -26,7 +26,7 @@ struct EcranEssai: View {
 
     var body: some View {
         Form {
-            Section("Essai de mise à jour") {
+            Section("Mise à jour réussie") {
                 TextField("Note", text: $note)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)

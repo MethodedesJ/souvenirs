@@ -1,1 +1,1 @@
-Première app d'essai : une note à garder d'une version à l'autre.
+Deuxième app d'essai : la note doit être restée. L'app est maintenant réservée à l'iPhone.
