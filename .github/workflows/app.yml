@@ -2,7 +2,6 @@ name: App
 on:
   push: { branches: [main], tags: ["v*.*.*"] }
 permissions: { contents: read }
-env: { HOMEBREW_NO_AUTO_UPDATE: "1" }
 jobs:
   tests:
     runs-on: macos-26-intel
@@ -10,12 +9,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s scripts
-      - run: brew install xcodegen && xcodegen generate
+      - run: bash scripts/projet.sh
+      - name: Choisir l'iPhone simulé
+        run: |
+          xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS"))
+            | .key as $ios | .value[] | select(.name == "iPhone 17") | {ios: $ios, id: .udid}] | sort_by(.ios) | last
+            | "IPHONE=\(.id)", "VERSION_IOS=\(.ios)"' | tee -a "$GITHUB_ENV"
       - name: Tests
         run: |
           set -o pipefail
           xcodebuild test -project Souvenirs.xcodeproj -scheme Souvenirs \
-            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -destination "id=$IPHONE" \
             -resultBundlePath tests.xcresult | xcbeautify --renderer github-actions
       - if: always()
         run: xcrun xcresulttool export attachments --path tests.xcresult --output-path captures
@@ -36,7 +40,7 @@ jobs:
           derniere=$(gh release view --json tagName -q .tagName 2>/dev/null || echo v0.0.0)
           test "$derniere" != "$TAG"
           test "$(printf '%s\n%s\n' "$derniere" "$TAG" | sort -V | tail -1)" = "$TAG"
-      - run: brew install xcodegen && xcodegen generate
+      - run: bash scripts/projet.sh
       - name: Compiler sans signer
         run: |
           set -o pipefail
