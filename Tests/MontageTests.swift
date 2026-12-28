@@ -36,7 +36,7 @@ final class MontageTests: XCTestCase {
 
     @discardableResult
     private func monter(_ souvenirs: [Souvenir], progression: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [Souvenir] {
-        try await Montage(souvenirs: souvenirs, options: options, codec: .h264)
+        try await Montage(souvenirs: souvenirs, options: options)
             .creer(vers: sortie, temporaire: dossier.appending(path: "en-cours.mp4"), progression: progression)
     }
 
