@@ -7,7 +7,7 @@ targets:
     type: application
     platform: iOS
     sources: [Sources]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: re.souvenirs.quotidien, TARGETED_DEVICE_FAMILY: "1" } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: re.souvenirs.quotidien, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon, TARGETED_DEVICE_FAMILY: "1" } }
     info:
       path: Info.plist
       properties:
@@ -15,7 +15,7 @@ targets:
         CFBundleDevelopmentRegion: fr
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        UILaunchScreen: { UIColorName: Fond }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSCameraUsageDescription: Pour prendre tes photos et tes clips.
         NSMicrophoneUsageDescription: Pour enregistrer le son de tes clips.

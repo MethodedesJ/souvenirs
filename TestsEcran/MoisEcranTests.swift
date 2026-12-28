@@ -102,14 +102,14 @@ final class MoisEcranTests: XCTestCase {
         app.buttons["Options"].tap()
         XCTAssertTrue(app.staticTexts["La vidéo"].waitForExistence(timeout: 5))
         app.buttons["Fermer"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["La vidéo"].waitForNonExistence(withTimeout: 5))
+        XCTAssertTrue(app.staticTexts["La vidéo"].waitForNonExistence(timeout: 5))
         app.buttons["Fermer"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(withTimeout: 5))
+        XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(timeout: 5))
 
         ouvrirMois(app)
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(withTimeout: 10))
+        XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(app.buttons["0 pris"].isHittable)
     }
 }

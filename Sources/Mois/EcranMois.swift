@@ -13,7 +13,8 @@ struct EcranMois: View {
     @State private var affiche: UIImage?
     @State private var avancement = 0.0
     @State private var tache: Task<Void, Never>?
-    @State private var prete = false
+    /// « Vidéo prête », jusqu'au prochain changement.
+    @State private var etat: String?
     @Environment(\.dismiss) private var fermer
 
     init(journal: Journal, filmables: [Filmable], creation: Binding<Bool>) {
@@ -38,7 +39,7 @@ struct EcranMois: View {
         .fullScreenCover(item: $enGrand) { EcranSouvenir(journal: journal, souvenir: $0) }
         .fullScreenCover(isPresented: $lecture) { EcranLecture(fichier: journal.video(de: mois)) }
         .task(id: mois) { await chargerAffiche() }
-        .onChange(of: mois) { prete = false }
+        .onChange(of: mois) { etat = nil }
     }
 
     // MARK: Haut
@@ -107,7 +108,7 @@ struct EcranMois: View {
                     ForEach(souvenirs) { souvenir in
                         Diapositive(souvenir: souvenir, cochee: journal.estCoche(souvenir)) {
                             journal.basculer(souvenir)
-                            prete = false
+                            etat = nil
                         } agrandir: {
                             enGrand = souvenir
                         }
@@ -156,7 +157,7 @@ struct EcranMois: View {
         VStack(spacing: 12) {
             VStack(spacing: 2) {
                 Text(journal.resume(mois)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texte)
-                if prete { Text("Vidéo prête").font(.subheadline).foregroundStyle(Color.texteSecondaire) }
+                if let etat { Text(etat).font(.subheadline).foregroundStyle(Color.texteSecondaire) }
             }
             HStack(spacing: 10) {
                 if creation {
@@ -188,7 +189,7 @@ struct EcranMois: View {
         }
         let montage = Montage(souvenirs: retenus, options: journal.options)
         let sortie = journal.video(de: mois), temporaire = journal.temporaire("mp4")
-        (avancement, prete, creation) = (0, false, true)
+        (avancement, etat, creation) = (0, nil, true)
         UIApplication.shared.isIdleTimerDisabled = true
         tache = Task {
             do {
@@ -198,12 +199,12 @@ struct EcranMois: View {
                     }
                 }
                 await chargerAffiche()
-                prete = true
+                etat = "Vidéo prête"
                 if !ignores.isEmpty {
                     journal.message = Message(titre: "Vidéo prête", texte: ignores.count == 1
                         ? "1 souvenir illisible n'y figure pas." : "\(ignores.count) souvenirs illisibles n'y figurent pas.")
                 }
-                Task { await journal.copierVideo(de: mois) }
+                Task { if await journal.copierVideo(de: mois), etat != nil { etat = "Vidéo prête, enregistrée dans Photos" } }
             } catch {
                 // « Annuler » n'appelle pas de message : Mathis vient de le demander.
                 if !Task.isCancelled || UIApplication.shared.applicationState == .background {

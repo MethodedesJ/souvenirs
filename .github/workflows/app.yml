@@ -6,7 +6,7 @@ jobs:
   tests:
     strategy:
       fail-fast: false
-      matrix: { cible: [SouvenirsTests, SouvenirsEcrans] }
+      matrix: { cible: [SouvenirsTests, SouvenirsEcrans/CaptureEcranTests, SouvenirsEcrans/MoisEcranTests, SouvenirsEcrans/OptionsEcranTests] }
     runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
@@ -22,12 +22,13 @@ jobs:
           set -o pipefail
           xcodebuild test -project Souvenirs.xcodeproj -scheme Souvenirs \
             -only-testing:${{ matrix.cible }} -destination "id=$IPHONE" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
             -resultBundlePath tests.xcresult | xcbeautify --renderer github-actions
       - if: always()
         run: xcrun xcresulttool export attachments --path tests.xcresult --output-path captures
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: "captures-${{ matrix.cible }}", path: captures, if-no-files-found: ignore }
+        with: { name: "captures-${{ strategy.job-index }}", path: captures, if-no-files-found: ignore }
   # Compile en même temps que les tests, sans rien publier.
   compiler:
     runs-on: macos-26-intel

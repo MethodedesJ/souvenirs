@@ -10,7 +10,7 @@ final class OptionsEcranTests: XCTestCase {
         XCTAssertTrue(texte.waitForExistence(timeout: 5))
         capturer(app, "options-fenetre")
         app.buttons["Compris"].tap()
-        XCTAssertTrue(texte.waitForNonExistence(withTimeout: 5))
+        XCTAssertTrue(texte.waitForNonExistence(timeout: 5))
         app.swipeUp()
         app.swipeUp()
         capturer(app, "options-claire-bas")

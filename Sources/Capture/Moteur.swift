@@ -102,7 +102,7 @@ final class Moteur: NSObject, @unchecked Sendable {
             throw ErreurCapture.cameraIndisponible
         }
         try appareil.lockForConfiguration()
-        appareil.activeFormat = format
+        if appareil.activeFormat != format { appareil.activeFormat = format }
         let cadence = CMTime(value: 1, timescale: CMTimeScale(filmable.ips))
         appareil.activeVideoMinFrameDuration = cadence
         appareil.activeVideoMaxFrameDuration = cadence
