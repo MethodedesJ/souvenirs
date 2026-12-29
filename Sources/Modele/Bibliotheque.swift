@@ -10,6 +10,11 @@ struct Souvenir: Identifiable, Hashable {
     let fichier: URL
 
     var estVideo: Bool { genre != .photo }
+    var prisLe: Date { Date(timeIntervalSince1970: Double(id)! / 1000) }
+}
+
+extension Souvenir: Comparable {
+    static func < (a: Souvenir, b: Souvenir) -> Bool { UInt64(a.id)! < UInt64(b.id)! }
 }
 
 extension Souvenir {
@@ -99,6 +104,6 @@ final class Bibliotheque: @unchecked Sendable {
         let dossier = self.dossier(jour)
         return ((try? disque.contentsOfDirectory(atPath: dossier.path)) ?? [])
             .compactMap { Souvenir(nom: $0, jour: jour, dossier: dossier) }
-            .sorted { UInt64($0.id)! < UInt64($1.id)! }
+            .sorted()
     }
 }

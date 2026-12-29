@@ -7,6 +7,7 @@ final class OptionsTests: XCTestCase {
         XCTAssertEqual(o.souvenirsGardes, .tous)
         XCTAssertEqual(o.dureePhoto, 10)
         XCTAssertEqual(o.dureeVideo, 10)
+        XCTAssertEqual(o.dureeCondensee, 30)
         XCTAssertEqual(o.vitesseVideo, 10)
         XCTAssertEqual(o.format, .vertical)
         XCTAssertEqual(o.cadrage, .recadre)
@@ -21,6 +22,7 @@ final class OptionsTests: XCTestCase {
         XCTAssertEqual(o.finDeJournee, 0)
         XCTAssertEqual(o.apparence, .automatique)
         XCTAssertTrue(o.copieDansPhotos)
+        XCTAssertEqual(o.ajustements, [:])
     }
 
     func test_tout_se_relit() {
@@ -29,6 +31,7 @@ final class OptionsTests: XCTestCase {
         o.dureePhoto = 7
         o.fixerDureeMaxFilmee(25)
         XCTAssertTrue(o.fixerDureeVideo(21))
+        o.dureeCondensee = 7
         o.vitesseVideo = 15
         o.format = .carre
         o.cadrage = .bandes
@@ -42,10 +45,21 @@ final class OptionsTests: XCTestCase {
         o.finDeJournee = 4
         o.apparence = .sombre
         o.copieDansPhotos = false
+        o.ajustements = [.saturation: 40, .chaleur: -15, .nettete: 100]
 
         let reglages = reglagesNeufs()
         MagasinOptions(reglages).ecrire(o)
         XCTAssertEqual(MagasinOptions(reglages).lire(), o)
+        o.ajustements = [.chaleur: 5]
+        MagasinOptions(reglages).ecrire(o)
+        XCTAssertEqual(MagasinOptions(reglages).lire(), o)
+    }
+
+    func test_ajustements_hors_bornes_a_la_lecture() {
+        let reglages = reglagesNeufs()
+        for cle in ["ajuster-saturation", "ajuster-nettete"] { reglages.set(-500, forKey: cle) }
+        reglages.set(500, forKey: "ajuster-ombres")
+        XCTAssertEqual(MagasinOptions(reglages).lire().ajustements, [.saturation: -100, .ombres: 100])
     }
 
     func test_une_option_nouvelle_ne_remet_pas_les_autres_a_zero() {
@@ -77,7 +91,7 @@ final class OptionsTests: XCTestCase {
     func test_valeurs_hors_bornes_a_la_lecture() {
         let reglages = reglagesNeufs()
         let bornes: [(String, KeyPath<Options, Int>, Int, Int)] = [
-            ("dureePhoto", \.dureePhoto, 3, 30), ("vitesseVideo", \.vitesseVideo, 10, 30),
+            ("dureePhoto", \.dureePhoto, 3, 30), ("vitesseVideo", \.vitesseVideo, 10, 30), ("dureeCondensee", \.dureeCondensee, 3, 30),
             ("dureeMaxFilmee", \.dureeMaxFilmee, 10, 30), ("finDeJournee", \.finDeJournee, 0, 5),
         ]
         for (cle, valeur, mini, maxi) in bornes {
@@ -111,13 +125,13 @@ final class OptionsTests: XCTestCase {
     }
 
     func test_reglages_expliques() {
-        XCTAssertEqual(Reglage.allCases.count, 17)
-        XCTAssertEqual(Set(Reglage.allCases.map(\.titre)).count, 17)
+        XCTAssertEqual(Reglage.allCases.count, 19)
+        XCTAssertEqual(Set(Reglage.allCases.map(\.titre)).count, 19)
         for reglage in Reglage.allCases {
             XCTAssertFalse(reglage.explication.isEmpty, reglage.titre)
             XCTAssertNil((reglage.titre + reglage.explication).rangeOfCharacter(from: CharacterSet(charactersIn: "\u{2014}\u{00B7}")), reglage.titre)
         }
-        XCTAssertEqual(Groupe.allCases.map { g in Reglage.allCases.filter { $0.groupe == g }.count }, [9, 6, 2])
+        XCTAssertEqual(Groupe.allCases.map { g in Reglage.allCases.filter { $0.groupe == g }.count }, [11, 6, 2])
     }
 
     func test_textes_des_valeurs() {

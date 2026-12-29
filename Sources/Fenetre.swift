@@ -16,7 +16,11 @@ struct Fenetre: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(message.titre).font(.headline).accessibilityAddTraits(.isHeader).accessibilityFocused($lue)
-            Text(message.texte).fixedSize(horizontal: false, vertical: true)
+            // En très grand texte, l'explication défile et « Compris » reste à l'écran.
+            ViewThatFits(in: .vertical) {
+                Text(message.texte).fixedSize(horizontal: false, vertical: true)
+                ScrollView { Text(message.texte).frame(maxWidth: .infinity, alignment: .leading) }
+            }
             if message.reglages {
                 BoutonReglages().padding(.top, 8)
             }
@@ -65,8 +69,8 @@ struct BoutonPlein: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.semibold)).multilineTextAlignment(.center)
             .foregroundStyle(Color.surAccent)
-            .frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 12)
-            .background(Color.accent, in: .rect(cornerRadius: 8))
+            .frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 16)
+            .background(Color.accent, in: .capsule)
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
@@ -75,10 +79,25 @@ struct BoutonVide: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.semibold)).multilineTextAlignment(.center)
             .foregroundStyle(Color.texte)
-            .frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 12)
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.texteSecondaire) }
-            .contentShape(.rect)
+            .frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 16)
+            .overlay { Capsule().strokeBorder(Color.texteSecondaire) }
+            .contentShape(.capsule)
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// Un bouton rond, à poser sur une image ou sur du noir.
+struct BoutonRond: View {
+    let symbole: String
+    let nom: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbole).font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44).background(.black.opacity(0.4), in: .circle).contentShape(.circle)
+        }
+        .accessibilityLabel(nom)
     }
 }
 

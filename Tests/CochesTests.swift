@@ -61,6 +61,13 @@ final class CochesTests: XCTestCase {
 
     func test_duree_acceleree() {
         var o = Options()
+        o.dureeCondensee = 7
+        XCTAssertEqual(dureeMs(souvenir("1", .video(dureeMs: 1000)), o), 700)
+        XCTAssertEqual(dureeMs(souvenir("1", .video(dureeMs: 3000)), o), 700, "le clip passe entier : rien n'est coupé")
+        XCTAssertEqual(dureeMs(souvenir("1", .video(dureeMs: 500)), o), 500, "un clip déjà court n'est pas ralenti")
+        o.dureeCondensee = 15
+        XCTAssertEqual(dureeMs(souvenir("1", .video(dureeMs: 3000)), o), 1000, "condensé à 1,5 s puis coupé à 1 s")
+        o.dureeCondensee = 30
         o.vitesseVideo = 20
         XCTAssertEqual(dureeMs(souvenir("1", .video(dureeMs: 1000)), o), 500)
         XCTAssertEqual(dureeMs(souvenir("1", .video(dureeMs: 3000)), o), 1000)

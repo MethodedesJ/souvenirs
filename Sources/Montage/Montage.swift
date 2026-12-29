@@ -28,7 +28,7 @@ struct Montage {
     #endif
 
     private struct Clip { let actif: AVURLAsset, image: AVAssetTrack, son: AVAssetTrack?, plageSon: CMTimeRange, redresse: CGAffineTransform }
-    private struct Etape { let souvenir: Souvenir, images: Int, clip: Clip? }
+    private struct Etape { let souvenir: Souvenir, images: Int, vitesse: Double, clip: Clip? }
 
     private var ips: Int { options.imagesParSeconde }
 
@@ -93,18 +93,19 @@ struct Montage {
 
     private func ouvrir(_ souvenir: Souvenir) async -> Etape? {
         let images = max(1, Int((Double(dureeMs(souvenir, options) * ips) / 1000).rounded()))
+        let vitesse = acceleration(souvenir, options)
         guard souvenir.estVideo else {
             guard let source = CGImageSourceCreateWithURL(souvenir.fichier as CFURL, nil),
                   let infos = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                   infos[kCGImagePropertyPixelWidth] != nil else { return nil }
-            return Etape(souvenir: souvenir, images: images, clip: nil)
+            return Etape(souvenir: souvenir, images: images, vitesse: vitesse, clip: nil)
         }
         let actif = AVURLAsset(url: souvenir.fichier)
         guard let piste = try? await actif.loadTracks(withMediaType: .video).first,
               let redresse = try? await piste.load(.preferredTransform) else { return nil }
         let son = try? await actif.loadTracks(withMediaType: .audio).first
         let plageSon = try? await son?.load(.timeRange)
-        return Etape(souvenir: souvenir, images: images,
+        return Etape(souvenir: souvenir, images: images, vitesse: vitesse,
                      clip: Clip(actif: actif, image: piste, son: son, plageSon: plageSon ?? .zero, redresse: redresse))
     }
 
@@ -127,14 +128,14 @@ struct Montage {
                     var nouvelle: CIImage?
                     if let clip = etape.clip {
                         // Une demi-image de tolérance : les heures d'un vrai clip ne tombent jamais juste.
-                        let heure = CMTime(value: CMTimeValue((2 * i + 1) * options.vitesseVideo), timescale: CMTimeScale(ips * 20))
+                        let heure = CMTime(seconds: (Double(i) + 0.5) * etape.vitesse / Double(ips), preferredTimescale: 90_000)
                         nouvelle = lecteur?.image(a: heure).map { redresser(CIImage(cvPixelBuffer: $0), clip.redresse) }
                     } else if i == 0 {
                         nouvelle = CIImage(contentsOf: etape.souvenir.fichier, options: [.applyOrientationProperty: true])
                     }
                     if nouvelle == nil, tampon == nil { illisibles.append(etape.souvenir) }
                     if let nouvelle = nouvelle ?? (tampon == nil ? CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: taille)) : nil) {
-                        var image = placer(nouvelle, dans: taille, options.cadrage)
+                        var image = placer(nouvelle, dans: taille, options.cadrage, options.ajustements)
                         if let date { image = date.composited(over: image) }
                         tampon = try rendre(image, contexte, adaptateur)
                     }
@@ -169,7 +170,7 @@ struct Montage {
         for etape in etapes {
             var echantillons = [Int16](repeating: 0, count: etape.images * Son.cadence / ips * 2)
             // Un son illisible laisse du silence : l'image vaut mieux que rien.
-            if let clip = etape.clip, let piste = clip.son { try? lire(piste, clip.plageSon, dans: &echantillons) }
+            if let clip = etape.clip, let piste = clip.son { try? lire(piste, clip.plageSon, etape.vitesse, dans: &echantillons) }
             for debut in stride(from: 0, to: echantillons.count, by: 8820) {
                 try await attendre(entree, ecrivain)
                 let morceau = echantillons[debut..<min(debut + 8820, echantillons.count)]
@@ -180,15 +181,15 @@ struct Montage {
         entree.markAsFinished()
     }
 
-    private func lire(_ son: AVAssetTrack, _ plage: CMTimeRange, dans echantillons: inout [Int16]) throws {
-        let voulu = CMTime(value: CMTimeValue(echantillons.count / 2 * options.vitesseVideo), timescale: CMTimeScale(Son.cadence * 10))
+    private func lire(_ son: AVAssetTrack, _ plage: CMTimeRange, _ vitesse: Double, dans echantillons: inout [Int16]) throws {
+        let voulu = CMTime(seconds: Double(echantillons.count / 2) * vitesse / Double(Son.cadence), preferredTimescale: 90_000)
         let filme = CMTimeRange(start: .zero, duration: voulu).intersection(plage)
         let composition = AVMutableComposition()
         guard !filme.isEmpty, let piste = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return }
         try piste.insertTimeRange(filme, of: son, at: filme.start)
-        if options.vitesseVideo != 10 {
+        if vitesse != 1 {
             piste.scaleTimeRange(CMTimeRange(start: .zero, end: filme.end),
-                                 toDuration: CMTimeMultiplyByRatio(filme.end, multiplier: 10, divisor: Int32(options.vitesseVideo)))
+                                 toDuration: CMTimeMultiplyByFloat64(filme.end, multiplier: 1 / vitesse))
         }
         let lecteur = try AVAssetReader(asset: composition)
         let sortie = AVAssetReaderAudioMixOutput(audioTracks: [piste], audioSettings: Son.pcm)

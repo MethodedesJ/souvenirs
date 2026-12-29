@@ -1,18 +1,14 @@
 import SwiftUI
 
 extension Color {
-    static let fond = duo(0xE9EFF2, 0x33121F)
-    static let panneau = duo(0xFFFFFF, 0x4A1B2E)
-    static let texte = duo(0x1B2A33, 0xF9E9EE)
-    static let texteSecondaire = duo(0x4F606B, 0xD9B2BF)
-    static let trait = duo(0xCBD6DC, 0x5A2A3E)
+    static let fond = duo(0xFFFFFF, 0x000000)
+    static let panneau = duo(0xF2F4F6, 0x1C1D20)
+    static let texte = duo(0x16181B, 0xF5F5F7)
+    static let texteSecondaire = duo(0x5C636B, 0xA2A7AE)
+    static let trait = duo(0xDDE1E5, 0x2C2F33)
     static let accent = duo(0x2A3FA8, 0xFFDD94)
-    static let surAccent = duo(0xFFFFFF, 0x33121F)
-    static let film = duo(0xC9342A, 0xFFDD94)
-    static let diapoCochee = duo(0xFFFFFF, 0xFFE6B3)
-    static let diapoDecochee = duo(0xD3DDE3, 0x512437)
-    /// La coche et le symbole vidéo, sur le bord d'une diapositive cochée.
-    static let encreDiapo = duo(0x2A3FA8, 0x33121F)
+    static let surAccent = duo(0xFFFFFF, 0x2B1F00)
+    static let film = duo(0xFF3B47, 0xFF3B47)
 
     private static func duo(_ clair: UInt32, _ sombre: UInt32) -> Color {
         Color(uiColor: UIColor { UIColor(hexa: $0.userInterfaceStyle == .dark ? sombre : clair) })

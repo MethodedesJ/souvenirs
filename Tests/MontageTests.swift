@@ -32,6 +32,11 @@ final class MontageTests: XCTestCase {
         return s
     }
 
+    private let vertPuisRouge: Demo.Dessin = { ctx, taille, avancement in
+        ctx.setFillColor((avancement < 0.5 ? UIColor.green : .red).cgColor)
+        ctx.fill(CGRect(origin: .zero, size: taille))
+    }
+
     private var sortie: URL { dossier.appending(path: "mois.mp4") }
 
     @discardableResult
@@ -146,10 +151,7 @@ final class MontageTests: XCTestCase {
 
     func test_acceleration() async throws {
         options.vitesseVideo = 20
-        let clip = try await clip(2000, son: true) { ctx, taille, avancement in
-            ctx.setFillColor((avancement < 0.5 ? UIColor.green : .red).cgColor)
-            ctx.fill(CGRect(origin: .zero, size: taille))
-        }
+        let clip = try await clip(2000, son: true, vertPuisRouge)
         try await monter([clip, try photo(.blue)])
         let mesuree = try await duree()
         XCTAssertEqual(mesuree, 2, accuracy: 0.04)
@@ -160,6 +162,31 @@ final class MontageTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(mesures.0).duree, 2, accuracy: 0.05)
         XCTAssertGreaterThan(try XCTUnwrap(mesures.0).volume, 1000)
         XCTAssertLessThan(try XCTUnwrap(mesures.1).volume, 50)
+    }
+
+    /// Deux secondes filmées tiennent en 0,7 s : la fin du clip est là, et son son aussi.
+    func test_condenser() async throws {
+        options.dureeCondensee = 7
+        try await monter([try await clip(2000, son: true, vertPuisRouge), try photo(.blue)])
+        let mesuree = try await duree()
+        XCTAssertEqual(mesuree, 1.7, accuracy: 0.04)
+        var couleurs: [String] = []
+        for seconde in [0.05, 0.3, 0.4, 0.65, 0.8] { couleurs.append(try await image(a: seconde).couleur()) }
+        XCTAssertEqual(couleurs, ["vert", "vert", "rouge", "rouge", "bleu"])
+        let mesures = try await (son(0.4, 0.65), son(0.9, 1.6))
+        XCTAssertGreaterThan(try XCTUnwrap(mesures.0).volume, 1000)
+        XCTAssertLessThan(try XCTUnwrap(mesures.1).volume, 50)
+    }
+
+    /// Photos et clips, dans la vidéo seulement.
+    func test_ajustements() async throws {
+        options.dureePhoto = 5
+        options.ajustements = [.saturation: -100]
+        try await monter([try photo(.red), try await clip(1000, Demo.couleurs(.blue, .blue))])
+        for seconde in [0.2, 1.0] {
+            let couleur = try await image(a: seconde).rvb(0.5, 0.5)
+            XCTAssertLessThan(couleur.max()! - couleur.min()!, 12, "\(couleur)")
+        }
     }
 
     func test_date_affichee() async throws {

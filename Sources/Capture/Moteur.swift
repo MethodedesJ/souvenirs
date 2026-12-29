@@ -1,4 +1,6 @@
 import AVFoundation
+import CoreImage
+import UIKit
 
 struct Filmable: Hashable { let qualite: QualiteVideo, ips: Int }
 
@@ -23,6 +25,8 @@ final class Moteur: NSObject, @unchecked Sendable {
     private var pret: Enregistreur?, adressePrete: URL?
     private var film: Enregistreur?, adresseFilm: URL?
     private var photos: [Int64: CheckedContinuation<Data, Error>] = [:]
+    private var derniere: CVPixelBuffer?
+    private let contexte = CIContext()
     private lazy var attente = Attente { [unowned self] in film != nil || !photos.isEmpty }
 
     init(adresse: @escaping @Sendable () -> URL) {
@@ -58,7 +62,7 @@ final class Moteur: NSObject, @unchecked Sendable {
     func arreter() {
         quandLibre { [self] in
             pret?.jeter()
-            pret = nil
+            (pret, derniere) = (nil, nil)
             if session.isRunning { session.stopRunning() }
         }
     }
@@ -87,6 +91,8 @@ final class Moteur: NSObject, @unchecked Sendable {
         // La musique en cours continue. Le haut-parleur, sinon les clips se liraient dans l'écouteur.
         let audio = AVAudioSession.sharedInstance()
         try? audio.setCategory(.playAndRecord, mode: .videoRecording, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+        // Sans cela, iOS coupe les vibrations dès que le micro sert.
+        try? audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try? audio.setActive(true)
 
         session.beginConfiguration()
@@ -97,7 +103,7 @@ final class Moteur: NSObject, @unchecked Sendable {
 
         if camera?.device != appareil {
             if let camera { session.removeInput(camera) }
-            camera = nil
+            (camera, derniere) = (nil, nil)
             let entree = try AVCaptureDeviceInput(device: appareil)
             guard session.canAddInput(entree) else { throw ErreurCapture.cameraIndisponible }
             session.addInput(entree)
@@ -169,6 +175,24 @@ final class Moteur: NSObject, @unchecked Sendable {
         dimensionsPhoto(format).map(points) ?? 0
     }
 
+    // MARK: Zoom et lumière
+
+    func zoomer(_ facteur: Double) {
+        surAppareil { $0.videoZoomFactor = min(max(CGFloat(facteur), $0.minAvailableVideoZoomFactor), $0.maxAvailableVideoZoomFactor) }
+    }
+
+    func torche(_ allumee: Bool) {
+        surAppareil { if $0.isTorchModeSupported(.on) { $0.torchMode = allumee ? .on : .off } }
+    }
+
+    private func surAppareil(_ action: @escaping (AVCaptureDevice) -> Void) {
+        file.async { [self] in
+            guard let appareil = camera?.device, (try? appareil.lockForConfiguration()) != nil else { return }
+            action(appareil)
+            appareil.unlockForConfiguration()
+        }
+    }
+
     // MARK: Film
 
     func commencer() {
@@ -220,7 +244,7 @@ final class Moteur: NSObject, @unchecked Sendable {
     // MARK: Photo
 
     /// Prend la photo d'un tap, puis jette le début de film qui l'accompagnait.
-    func photographier(angle: CGFloat) async throws -> Data {
+    func photographier(angle: CGFloat, flash: Bool) async throws -> Data {
         try await withCheckedThrowingContinuation { suite in
             file.async { [self] in
                 defer { jeterFilm() }
@@ -232,10 +256,21 @@ final class Moteur: NSObject, @unchecked Sendable {
                 let reglages = photo.availablePhotoCodecTypes.contains(.hevc)
                     ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc]) : AVCapturePhotoSettings()
                 reglages.maxPhotoDimensions = photo.maxPhotoDimensions
+                if flash, photo.supportedFlashModes.contains(.on) { reglages.flashMode = .on }
                 photos[reglages.uniqueID] = suite
                 photo.capturePhoto(with: reglages, delegate: self)
             }
         }
+    }
+
+    /// La dernière image reçue, telle qu'elle est à l'écran, à montrer figée pendant l'enregistrement.
+    func figer(miroir: Bool) async -> UIImage? {
+        guard let tampon = try? await surLaFile({ self.derniere }) else { return nil }
+        let entiere = CIImage(cvPixelBuffer: tampon)
+        let echelle = min(1, 1280 / max(entiere.extent.width, entiere.extent.height))
+        let image = entiere.transformed(by: CGAffineTransform(scaleX: echelle, y: echelle))
+        // L'écran reste vertical, le capteur est couché.
+        return contexte.createCGImage(image, from: image.extent).map { UIImage(cgImage: $0, scale: 1, orientation: miroir ? .leftMirrored : .right) }
     }
 
     private func rendre(_ id: Int64, _ resultat: Result<Data, Error>) {
@@ -254,7 +289,9 @@ final class Moteur: NSObject, @unchecked Sendable {
 
 extension Moteur: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        if output === son { film?.recevoirSon(sampleBuffer) } else { film?.recevoirImage(sampleBuffer) }
+        guard output !== son else { film?.recevoirSon(sampleBuffer); return }
+        film?.recevoirImage(sampleBuffer)
+        derniere = CMSampleBufferGetImageBuffer(sampleBuffer)
     }
 }
 

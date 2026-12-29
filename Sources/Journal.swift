@@ -15,7 +15,7 @@ final class Journal {
     private let bibliotheque: Bibliotheque
     private let magasin: MagasinOptions
     private let photos: CopiePhotos?
-    private let maintenant: () -> Date
+    let maintenant: () -> Date
 
     init(bibliotheque: Bibliotheque, magasin: MagasinOptions, photos: CopiePhotos? = nil, maintenant: @escaping () -> Date = Date.init) {
         self.bibliotheque = bibliotheque
@@ -24,11 +24,23 @@ final class Journal {
         self.maintenant = maintenant
         options = magasin.lire()
         coches = bibliotheque.lireCoches()
+    }
+
+    /// À part de l'ouverture, pour que la caméra n'attende pas la lecture de tous les souvenirs.
+    func charger() async {
         do {
-            parJour = try bibliotheque.charger()
+            let lus = try await Task.detached { [bibliotheque] in try bibliotheque.charger() }.value
+            // Un souvenir a pu être pris pendant la lecture.
+            parJour.merge(lus) { pris, lus in Set(pris).union(lus).sorted() }
         } catch {
             message = Message(titre: "Souvenirs illisibles", texte: "Ferme l'app et rouvre-la. \(error.localizedDescription)")
+            return
         }
+        // Les copies ratées, ou coupées par la fermeture de l'app.
+        guard options.copieDansPhotos else { return }
+        let presents = parJour.values.joined().filter { magasin.copiesEnAttente.contains($0.id) }.sorted()
+        magasin.copiesEnAttente = Set(presents.map(\.id))
+        presents.forEach(copier)
     }
 
     var aujourdhui: Jour { Jour(date: maintenant(), calendrier: .gregorien, finDeJournee: options.finDeJournee) }
@@ -49,8 +61,8 @@ final class Journal {
         let jour = Jour(date: prisLe, calendrier: .gregorien, finDeJournee: options.finDeJournee)
         let souvenir = try bibliotheque.ajouter(temporaire, genre: genre, prisLe: prisLe, jour: jour)
         parJour[jour, default: []].append(souvenir)
-        parJour[jour]!.sort { UInt64($0.id)! < UInt64($1.id)! }
-        if options.copieDansPhotos { copier(souvenir.fichier, video: souvenir.estVideo, prisLe: prisLe) }
+        parJour[jour]!.sort()
+        if options.copieDansPhotos { copier(souvenir) }
         return souvenir
     }
 
@@ -71,14 +83,8 @@ final class Journal {
         coches.contient(s, parmi: parJour[s.jour] ?? [], mode: options.souvenirsGardes)
     }
 
-    /// Du premier jour qui a un souvenir jusqu'à aujourd'hui, jours vides compris.
-    func jours(de mois: Mois) -> [Jour] {
-        let avecSouvenir = parJour.keys.filter { $0.mois == mois }
-        let aujourdhui = self.aujourdhui
-        let debut = avecSouvenir.min() ?? aujourdhui
-        let fin = max(aujourdhui, avecSouvenir.max() ?? aujourdhui)
-        return mois.jours.filter { debut <= $0 && $0 <= fin }
-    }
+    /// Les jours qui ont un souvenir, du plus ancien au plus récent.
+    func jours(de mois: Mois) -> [Jour] { parJour.keys.filter { $0.mois == mois }.sorted() }
 
     func retenus(_ mois: Mois) -> [Souvenir] {
         jours(de: mois).flatMap { parJour[$0] ?? [] }.filter(estCoche)
@@ -98,14 +104,20 @@ final class Journal {
 
     func premiereFois(_ cle: String) -> Bool { magasin.premiereFois(cle) }
 
+    private func copier(_ s: Souvenir) {
+        magasin.copiesEnAttente.insert(s.id)
+        copier(s.fichier, video: s.estVideo, prisLe: s.prisLe) { [magasin] in magasin.copiesEnAttente.remove(s.id) }
+    }
+
     @discardableResult
-    private func copier(_ fichier: URL, video: Bool, prisLe: Date) -> Task<Bool, Never> {
+    private func copier(_ fichier: URL, video: Bool, prisLe: Date, faite: @escaping () -> Void = {}) -> Task<Bool, Never> {
         let precedente = copie
         let nouvelle = Task<Bool, Never> {
             _ = await precedente?.value
             guard let photos else { return false }
             do {
                 try await photos.enregistrer(fichier, video: video, prisLe: prisLe)
+                faite()
                 return true
             } catch ErreurPhotos.refuse {
                 if premiereFois("photos") {

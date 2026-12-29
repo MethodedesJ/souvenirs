@@ -99,6 +99,7 @@ enum Demo {
             }
         }
         let journal = Journal(bibliotheque: bibliotheque, magasin: MagasinOptions(.standard), maintenant: { soir })
+        await journal.charger()
         if neuve { journal.basculer(journal.parJour[Jour("2026-12-24")!]![2]) }
         return journal
     }

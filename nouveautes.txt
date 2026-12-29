@@ -1,1 +1,1 @@
-Première vraie version : un tap pour une photo, un appui long pour un clip, et la vidéo du mois à la demande. La note de l'app d'essai disparaît.
+L'app s'utilise comme Snapchat. La photo file dans tes souvenirs, le bouton se remplit pendant que tu filmes et tout le reste disparaît. Glisse vers la droite pour voir tes souvenirs jour par jour. Nouveaux : le zoom, le flash, les réglages d'image de « Ajuster », et « Condenser les vidéos », qui montre un clip entier dans une durée plus courte.

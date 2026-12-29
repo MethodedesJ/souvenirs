@@ -4,8 +4,8 @@ struct EcranOptions: View {
     @Bindable var journal: Journal
     /// Ce que la caméra sait filmer. Vide si on ne le sait pas : tout est alors proposé.
     let filmables: [Filmable]
+    @State private var ajusterOuvert = false
     @Environment(\.dismiss) private var fermer
-    @Environment(\.dynamicTypeSize) private var tailleTexte
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,8 +29,9 @@ struct EcranOptions: View {
             }
         }
         .background(Color.fond.ignoresSafeArea())
-        .fenetre($journal.message)
+        .fenetre($journal.message, visible: !ajusterOuvert)
         .presentationDragIndicator(.hidden)
+        .sheet(isPresented: $ajusterOuvert) { EcranAjuster(journal: journal) }
     }
 
     @ViewBuilder private func ligne(_ reglage: Reglage) -> some View {
@@ -38,12 +39,24 @@ struct EcranOptions: View {
         case .souvenirsGardes: menu(reglage, $journal.options.souvenirsGardes, SouvenirsGardes.allCases, \.nom)
         case .dureePhoto: curseur(reglage, journal.options.dureePhoto, Options.bornesDuree, secondes) { journal.options.dureePhoto = $0 }
         case .dureeVideo: curseur(reglage, journal.options.dureeVideo, Options.bornesDuree, secondes, fixer: fixerDureeVideo)
+        case .dureeCondensee:
+            curseur(reglage, journal.options.dureeCondensee, Options.bornesDuree, { $0 == Options.bornesDuree.upperBound ? "Non" : secondes($0) }) {
+                journal.options.dureeCondensee = $0
+            }
         case .vitesseVideo: curseur(reglage, journal.options.vitesseVideo, Options.bornesVitesse, vitesse) { journal.options.vitesseVideo = $0 }
         case .format: menu(reglage, $journal.options.format, FormatVideo.allCases, \.nom)
         case .cadrage: menu(reglage, $journal.options.cadrage, Cadrage.allCases, \.nom)
         case .sonGarde: menu(reglage, $journal.options.sonGarde, [true, false]) { $0 ? "Gardé" : "Coupé" }
         case .dateAffichee: menu(reglage, $journal.options.dateAffichee, [false, true]) { $0 ? "Oui" : "Non" }
         case .qualiteFinale: menu(reglage, $journal.options.qualiteFinale, QualiteVideo.allCases, \.nom)
+        case .ajuster:
+            let nombre = journal.options.ajustements.count
+            let texte = nombre == 0 ? "Aucun" : "\(nombre) réglage\(nombre > 1 ? "s" : "")"
+            rangee(reglage) {
+                Button { ajusterOuvert = true } label: { Pastille(texte: texte, symbole: "chevron.right") }
+                    .accessibilityLabel(reglage.titre)
+                    .accessibilityValue(texte)
+            }
         case .dureeMaxFilmee: curseur(reglage, journal.options.dureeMaxFilmee, Options.bornesDureeMax, secondes) { journal.options.fixerDureeMaxFilmee($0) }
         case .qualitePhoto: menu(reglage, $journal.options.qualitePhoto, QualitePhoto.allCases, \.nom)
         case .qualiteVideo:
@@ -75,25 +88,10 @@ struct EcranOptions: View {
 
     // MARK: Lignes
 
-    /// Le nom à gauche, la valeur et le « ? » à droite. En très grand texte, la valeur passe dessous.
+    private func expliquer(_ message: Message) { journal.message = message }
+
     private func rangee(_ reglage: Reglage, @ViewBuilder valeur: () -> some View) -> some View {
-        let disposition = tailleTexte.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-        return HStack(spacing: 8) {
-            disposition {
-                Text(reglage.titre).foregroundStyle(Color.texte).frame(maxWidth: .infinity, alignment: .leading)
-                valeur()
-            }
-            Button { journal.message = Message(titre: reglage.titre, texte: reglage.explication) } label: {
-                Text("?").font(.subheadline.weight(.semibold)).foregroundStyle(Color.texte)
-                    .frame(width: 26, height: 26).overlay { Circle().strokeBorder(Color.texteSecondaire) }
-                    .frame(width: 44, height: 44).contentShape(.rect)
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            }
-            .accessibilityLabel("Explication : \(reglage.titre)")
-            .padding(.trailing, -9)
-        }
-        .frame(minHeight: 52)
+        Rangee(titre: reglage.titre, explication: reglage.explication, expliquer: expliquer, valeur: valeur)
     }
 
     private func menu<V: Hashable>(_ reglage: Reglage, _ choix: Binding<V>, _ valeurs: [V], _ nom: @escaping (V) -> String) -> some View {
@@ -103,15 +101,7 @@ struct EcranOptions: View {
                     ForEach(valeurs, id: \.self) { Text(nom($0)).tag($0) }
                 }
             } label: {
-                HStack(spacing: 6) {
-                    Text(nom(choix.wrappedValue))
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                }
-                .font(.subheadline).foregroundStyle(Color.texte)
-                .padding(.horizontal, 10).frame(minHeight: 36)
-                .background(Color.panneau, in: .rect(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.trait) }
-                .frame(minHeight: 44).contentShape(.rect)
+                Pastille(texte: nom(choix.wrappedValue), symbole: "chevron.down")
             }
             .accessibilityLabel(reglage.titre)
             .accessibilityValue(nom(choix.wrappedValue))
@@ -120,23 +110,6 @@ struct EcranOptions: View {
 
     private func curseur(_ reglage: Reglage, _ valeur: Int, _ bornes: ClosedRange<Int>, _ nom: @escaping (Int) -> String,
                          fixer: @escaping (Int) -> Void) -> some View {
-        VStack(spacing: 0) {
-            rangee(reglage) {
-                Text(nom(valeur)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texte).accessibilityHidden(true)
-            }
-            // Sans `step`, qui dessinerait une graduation par dixième : l'arrondi se fait ici.
-            Slider(value: Binding { Double(valeur) } set: { nouvelle in
-                let dixiemes = Int(nouvelle.rounded())
-                if dixiemes != valeur { fixer(dixiemes) }
-            }, in: Double(bornes.lowerBound)...Double(bornes.upperBound))
-            .tint(Color.accent)
-            .padding(.bottom, 12)
-            .accessibilityLabel(reglage.titre)
-            .accessibilityValue(nom(valeur))
-            .accessibilityAdjustableAction { sens in
-                let voulue = valeur + (sens == .increment ? 1 : -1)
-                if bornes.contains(voulue) { fixer(voulue) }
-            }
-        }
+        Curseur(titre: reglage.titre, explication: reglage.explication, expliquer: expliquer, valeur: valeur, bornes: bornes, nom: nom, fixer: fixer)
     }
 }

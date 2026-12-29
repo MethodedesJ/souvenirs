@@ -28,10 +28,17 @@ struct Coches: Codable, Equatable {
     }
 }
 
+/// Vitesse d'un clip : celle choisie, ou plus s'il en faut plus pour qu'il tienne entier dans la durée condensée.
+func acceleration(_ s: Souvenir, _ o: Options) -> Double {
+    let choisie = Double(o.vitesseVideo) / 10
+    guard case .video(let filmee) = s.genre, o.dureeCondensee < Options.bornesDuree.upperBound else { return choisie }
+    return max(choisie, Double(filmee) / Double(o.dureeCondensee * 100))
+}
+
 /// Temps à l'écran. Un clip plus court que l'option passe en entier.
 func dureeMs(_ s: Souvenir, _ o: Options) -> Int {
     switch s.genre {
     case .photo: o.dureePhoto * 100
-    case .video(let filmee): min(o.dureeVideo * 100, filmee * 10 / o.vitesseVideo)
+    case .video(let filmee): min(o.dureeVideo * 100, Int((Double(filmee) / acceleration(s, o)).rounded()))
     }
 }

@@ -28,14 +28,14 @@ final class JourTests: XCTestCase {
         XCTAssertEqual(Mois("2026-12")!.suivant.texte, "2027-01")
         XCTAssertEqual(Mois("2027-01")!.precedent.texte, "2026-12")
         XCTAssertEqual(Mois("2026-12")!.titre, "Décembre 2026")
-        XCTAssertEqual(Mois("2028-02")!.jours.count, 29)
+        XCTAssertNotNil(Jour("2028-02-29"))
+        XCTAssertNil(Jour("2027-02-29"))
         XCTAssertLessThan(Mois("2026-12")!, Mois("2027-01")!)
         XCTAssertEqual(Jour("2026-12-28")!.mois, Mois("2026-12")!)
     }
 
     func test_noms() {
         let lundi = Jour("2026-12-28")!
-        XCTAssertEqual(lundi.titre, "Lundi 28")
         XCTAssertEqual(lundi.abrege, "lun")
         XCTAssertEqual(lundi.dateLongue, "28 décembre")
     }

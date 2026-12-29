@@ -7,13 +7,15 @@ extension XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = (arguments.contains("-demo") ? [] : ["-demo", "neuve"]) + arguments
         app.launch()
-        XCTAssertTrue(app.buttons["0 pris"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Déclencheur"].waitForExistence(timeout: 60))
         return app
     }
 
     func ouvrirMois(_ app: XCUIApplication) {
-        app.buttons["0 pris"].tap()
+        app.buttons["Souvenirs"].tap()
         XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForExistence(timeout: 10))
+        // Laisse la page finir de glisser.
+        sleep(1)
     }
 
     func ouvrirOptions(_ app: XCUIApplication) {

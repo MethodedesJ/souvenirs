@@ -1,9 +1,16 @@
 import SwiftUI
 
+/// Les souvenirs jour par jour, le plus récent en haut, et la vidéo du mois en bas.
 struct EcranMois: View {
-    @Bindable var journal: Journal
+    let journal: Journal
     let filmables: [Filmable]
-    /// Vrai pendant la création : l'écran reste alors ouvert.
+    /// Hauteur de l'encoche et de l'heure, que la page laisse libre.
+    let haut: CGFloat
+    /// La page est à l'écran, pas la caméra.
+    let visible: Bool
+    /// Vrai quand un écran est ouvert par-dessus.
+    @Binding var couvert: Bool
+    /// Vrai pendant la création : on ne quitte alors pas la page.
     @Binding var creation: Bool
 
     @State private var mois: Mois
@@ -15,11 +22,11 @@ struct EcranMois: View {
     @State private var tache: Task<Void, Never>?
     /// « Vidéo prête », jusqu'au prochain changement.
     @State private var etat: String?
-    @Environment(\.dismiss) private var fermer
+    @Environment(\.dynamicTypeSize) private var tailleTexte
 
-    init(journal: Journal, filmables: [Filmable], creation: Binding<Bool>) {
-        self.journal = journal
-        self.filmables = filmables
+    init(journal: Journal, filmables: [Filmable], haut: CGFloat, visible: Bool, couvert: Binding<Bool>, creation: Binding<Bool>) {
+        (self.journal, self.filmables, self.haut, self.visible) = (journal, filmables, haut, visible)
+        _couvert = couvert
         _creation = creation
         _mois = State(initialValue: journal.aujourdhui.mois)
     }
@@ -27,37 +34,41 @@ struct EcranMois: View {
     var body: some View {
         VStack(spacing: 0) {
             entete
-            jours
-            apercu
+            frise
             bas
         }
-        .background(Color.fond.ignoresSafeArea())
-        .fenetre($journal.message, visible: !optionsOuvertes && enGrand == nil)
-        .interactiveDismissDisabled(creation)
-        .presentationDragIndicator(.hidden)
+        .background(Color.fond)
         .sheet(isPresented: $optionsOuvertes) { EcranOptions(journal: journal, filmables: filmables) }
         .fullScreenCover(item: $enGrand) { EcranSouvenir(journal: journal, souvenir: $0) }
         .fullScreenCover(isPresented: $lecture) { EcranLecture(fichier: journal.video(de: mois)) }
+        .onChange(of: optionsOuvertes || enGrand != nil || lecture) { couvert = $1 }
+        .onChange(of: visible) {
+            guard !creation else { return }
+            (optionsOuvertes, enGrand, lecture, mois) = (false, nil, false, journal.aujourdhui.mois)
+        }
         .task(id: mois) { await chargerAffiche() }
+        // La vidéo déjà créée ne correspond plus à ce qui est choisi.
         .onChange(of: mois) { etat = nil }
+        .onChange(of: journal.retenus(mois)) { etat = nil }
+        .onChange(of: journal.options) { etat = nil }
     }
 
     // MARK: Haut
 
     private var entete: some View {
-        Entete { fermer() } titre: {
-            HStack(spacing: 0) {
-                fleche("chevron.left", "Mois précédent", mois.precedent)
-                Text(mois.titre).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-                fleche("chevron.right", "Mois suivant", mois.suivant)
-            }
-            .padding(.horizontal, 48)
-        } droite: {
+        HStack(spacing: 0) {
+            fleche("chevron.left", "Mois précédent", mois.precedent)
+            Text(mois.titre).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            fleche("chevron.right", "Mois suivant", mois.suivant)
+            Spacer(minLength: 0)
             Button { optionsOuvertes = true } label: {
-                Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect)
+                Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
             }
             .accessibilityLabel("Options")
         }
+        .foregroundStyle(Color.texte)
+        .padding(.horizontal, 6).padding(.top, max(haut, 16)).padding(.bottom, 4)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .disabled(creation)
         .opacity(creation ? 0.4 : 1)
     }
@@ -65,113 +76,91 @@ struct EcranMois: View {
     private func fleche(_ symbole: String, _ nom: String, _ cible: Mois) -> some View {
         let possible = journal.mois.contains(cible)
         return Button { mois = cible } label: {
-            Image(systemName: symbole).font(.body.weight(.semibold)).frame(width: 36, height: 44).contentShape(.rect)
+            Image(systemName: symbole).font(.body.weight(.semibold)).frame(width: 40, height: 44).contentShape(.rect)
         }
         .accessibilityLabel(nom)
         .disabled(!possible)
         .opacity(possible ? 1 : 0.25)
     }
 
-    // MARK: Jours
+    // MARK: Frise
 
-    private var jours: some View {
-        ScrollViewReader { defilement in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(journal.jours(de: mois), id: \.self) { jour in
-                        ligne(jour).id(jour)
-                        Color.trait.frame(height: 1)
-                    }
-                }
-                .padding(.horizontal, 16)
+    private var frise: some View {
+        let jours = journal.jours(de: mois)
+        return ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(jours.reversed(), id: \.self) { ligne($0, dernier: $0 == jours.first) }
             }
-            .overlay {
-                if journal.jours(de: mois).isEmpty { Text("Aucun souvenir ce mois-ci").foregroundStyle(Color.texteSecondaire) }
-            }
-            .onChange(of: mois, initial: true) {
-                if let dernier = journal.jours(de: mois).last { defilement.scrollTo(dernier, anchor: .bottom) }
-            }
+            .padding(.trailing, 14).padding(.vertical, 8)
+        }
+        // Un autre mois repart du haut.
+        .id(mois)
+        .overlay {
+            if jours.isEmpty { Text("Aucun souvenir ce mois-ci").foregroundStyle(Color.texteSecondaire) }
         }
         .disabled(creation)
     }
 
-    private func ligne(_ jour: Jour) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(jour.numero)").font(.title3.weight(.semibold)).foregroundStyle(Color.texte)
-                Text(jour.abrege).font(.caption).foregroundStyle(Color.texteSecondaire)
+    private func ligne(_ jour: Jour, dernier: Bool) -> some View {
+        let aujourdhui = jour == journal.aujourdhui
+        return HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                Text("\(jour.numero)").font(.title2.weight(.bold)).foregroundStyle(aujourdhui ? Color.accent : .texte)
+                Text(aujourdhui ? "Auj." : jour.abrege.capitalized).font(.caption).foregroundStyle(Color.texteSecondaire)
             }
-            .frame(minWidth: 34, alignment: .leading)
+            .padding(.bottom, 4)
+            .frame(width: 58)
+            .background(Color.fond)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityElement(children: .combine)
-            if let souvenirs = journal.parJour[jour] {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Diapositive.largeur, maximum: Diapositive.largeur), spacing: 6)], alignment: .leading, spacing: 6) {
-                    ForEach(souvenirs) { souvenir in
-                        Diapositive(souvenir: souvenir, cochee: journal.estCoche(souvenir)) {
-                            journal.basculer(souvenir)
-                            etat = nil
-                        } agrandir: {
-                            enGrand = souvenir
-                        }
-                    }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 3), spacing: 5) {
+                ForEach(journal.parJour[jour] ?? []) { souvenir in
+                    Tuile(souvenir: souvenir, cochee: journal.estCoche(souvenir)) { enGrand = souvenir } basculer: { journal.basculer(souvenir) }
                 }
-            } else {
-                Text("Aucun souvenir").font(.subheadline).foregroundStyle(Color.texteSecondaire)
-                Spacer(minLength: 0)
             }
         }
-        .padding(.vertical, 10)
+        .padding(.bottom, 20)
+        .background(alignment: .topLeading) {
+            if !dernier { Color.trait.frame(width: 2).padding(.leading, 28) }
+        }
     }
 
     // MARK: Bas
 
-    private var apercu: some View {
-        Color.panneau
-            .frame(height: 132)
-            .overlay {
-                if creation {
-                    VStack(spacing: 10) {
-                        Text("Création de la vidéo, \(Int(avancement * 100)) %").monospacedDigit().foregroundStyle(Color.texte)
-                        ProgressView(value: avancement).tint(Color.film).accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 32)
-                } else if let affiche {
-                    Button { lecture = true } label: {
-                        Image(uiImage: affiche).resizable().scaledToFill()
-                            .frame(maxWidth: .infinity).frame(height: 132).clipped()
-                            .overlay {
-                                Image(systemName: "play.fill").font(.title2).foregroundStyle(Color.surAccent)
-                                    .frame(width: 52, height: 52).background(Color.accent, in: .circle)
-                            }
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Lire la vidéo")
-                } else {
-                    Text("Aperçu de la vidéo").font(.subheadline).foregroundStyle(Color.texteSecondaire)
-                }
-            }
-            .clipped()
-    }
-
     private var bas: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 2) {
-                Text(journal.resume(mois)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texte)
-                if let etat { Text(etat).font(.subheadline).foregroundStyle(Color.texteSecondaire) }
+        let disposition = tailleTexte.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return disposition {
+            if let affiche, !creation {
+                Button { lecture = true } label: {
+                    ImagePleine(image: affiche)
+                        .overlay { Image(systemName: "play.fill").font(.system(size: 14)).foregroundStyle(.white).shadow(radius: 2) }
+                        .frame(width: 40, height: 52).clipShape(.rect(cornerRadius: 8)).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Lire la vidéo")
             }
-            HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(journal.resume(mois)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texte)
+                Text(creation ? "Création, \(Int(avancement * 100)) %" : etat ?? "Vidéo du mois")
+                    .font(.caption).monospacedDigit().foregroundStyle(Color.texteSecondaire)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
                 if creation {
                     Button("Annuler") { tache?.cancel() }.buttonStyle(BoutonVide())
+                } else if etat != nil {
+                    ShareLink(item: journal.video(de: mois)) { Text("Partager") }.buttonStyle(BoutonPlein())
                 } else {
-                    if affiche != nil {
-                        ShareLink(item: journal.video(de: mois)) { Text("Partager") }.buttonStyle(BoutonVide())
-                    }
                     Button("Créer la vidéo", action: creer).buttonStyle(BoutonPlein())
                 }
             }
+            .fixedSize()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .overlay(alignment: .top) {
+            Color.trait.frame(height: 1)
+            if creation { Color.accent.frame(height: 2).scaleEffect(x: avancement, anchor: .leading) }
+        }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 

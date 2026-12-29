@@ -13,8 +13,14 @@ final class JournalTests: XCTestCase {
         reglages = reglagesNeufs()
     }
 
-    private func journal() throws -> Journal {
+    private func ferme() throws -> Journal {
         Journal(bibliotheque: try Bibliotheque(racine: racine), magasin: MagasinOptions(reglages), maintenant: { self.maintenant })
+    }
+
+    private func journal() async throws -> Journal {
+        let journal = try ferme()
+        await journal.charger()
+        return journal
     }
 
     private func prendre(_ journal: Journal, _ genre: Souvenir.Genre = .photo) throws -> Souvenir {
@@ -23,22 +29,34 @@ final class JournalTests: XCTestCase {
         return try journal.ajouter(fichier, genre: genre, prisLe: maintenant)
     }
 
-    func test_ajouter_supprimer_et_relire() throws {
-        let j = try journal()
+    func test_ajouter_supprimer_et_relire() async throws {
+        let j = try await journal()
         let a = try prendre(j), b = try prendre(j)
         XCTAssertEqual(j.parJour, [j.aujourdhui: [a, b]])
         j.basculer(a)
-        XCTAssertEqual(try journal().parJour, j.parJour)
-        XCTAssertFalse(try journal().estCoche(a))
+        let relu = try await journal()
+        XCTAssertEqual(relu.parJour, j.parJour)
+        XCTAssertFalse(relu.estCoche(a))
         try j.supprimer(a)
         XCTAssertEqual(j.parJour, [j.aujourdhui: [b]])
         try j.supprimer(b)
         XCTAssertEqual(j.parJour, [:])
-        XCTAssertEqual(try journal().parJour, [:])
+        let vide = try await journal()
+        XCTAssertEqual(vide.parJour, [:])
     }
 
-    func test_resume() throws {
-        let j = try journal(), mois = j.aujourdhui.mois
+    /// L'app s'ouvre sur la caméra avant d'avoir relu les souvenirs : on peut en prendre un entre-temps.
+    func test_un_souvenir_pris_avant_la_fin_de_la_lecture() async throws {
+        let ancien = try prendre(try ferme())
+        let j = try ferme()
+        XCTAssertEqual(j.parJour, [:])
+        let nouveau = try prendre(j)
+        await j.charger()
+        XCTAssertEqual(j.parJour, [j.aujourdhui: [ancien, nouveau]])
+    }
+
+    func test_resume() async throws {
+        let j = try await journal(), mois = j.aujourdhui.mois
         XCTAssertEqual(j.resume(mois), "Aucun souvenir coché")
         _ = try prendre(j)
         XCTAssertEqual(j.resume(mois), "1 souvenir, 1,0 s")
@@ -47,25 +65,25 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(j.retenus(mois).count, 7)
     }
 
-    func test_jours_affiches() throws {
+    func test_jours_affiches() async throws {
         let bibliotheque = try Bibliotheque(racine: racine)
         try bibliotheque.ajouterFaux(.photo, "2026-11-28")
         try bibliotheque.ajouterFaux(.photo, "2026-12-25")
-        let j = try journal()
-        XCTAssertEqual(j.jours(de: Mois("2026-12")!).map(\.numero), [25, 26, 27, 28])
-        XCTAssertEqual(j.jours(de: Mois("2026-11")!).map(\.numero), [28, 29, 30])
+        let j = try await journal()
+        XCTAssertEqual(j.jours(de: Mois("2026-12")!).map(\.numero), [25])
+        XCTAssertEqual(j.jours(de: Mois("2026-11")!).map(\.numero), [28])
         XCTAssertEqual(j.jours(de: Mois("2026-10")!), [])
         XCTAssertEqual(j.mois, Mois("2026-11")!...Mois("2026-12")!)
     }
 
-    func test_un_mois_neuf_montre_aujourd_hui() throws {
-        let j = try journal()
-        XCTAssertEqual(j.jours(de: Mois("2026-12")!).map(\.numero), [28])
+    func test_un_mois_neuf_est_vide() async throws {
+        let j = try await journal()
+        XCTAssertEqual(j.jours(de: Mois("2026-12")!), [])
         XCTAssertEqual(j.mois, Mois("2026-12")!...Mois("2026-12")!)
     }
 
-    func test_fin_de_journee_ne_deplace_pas_l_existant() throws {
-        let j = try journal()
+    func test_fin_de_journee_ne_deplace_pas_l_existant() async throws {
+        let j = try await journal()
         let photo = try prendre(j)
         j.options.finDeJournee = 2
         XCTAssertEqual(j.aujourdhui.texte, "2026-12-27")
@@ -75,17 +93,17 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(try prendre(j).jour.texte, "2026-12-27")
     }
 
-    func test_coches_illisibles() throws {
-        let photo = try prendre(try journal())
+    func test_coches_illisibles() async throws {
+        let photo = try prendre(try ferme())
         try Data("{".utf8).write(to: racine.appending(path: "coches.json"))
-        let j = try journal()
+        let j = try await journal()
         XCTAssertTrue(j.estCoche(photo))
         XCTAssertEqual(j.parJour.count, 1)
     }
 
-    func test_les_options_s_enregistrent() throws {
-        let j = try journal()
+    func test_les_options_s_enregistrent() async throws {
+        let j = try await journal()
         j.options.dureePhoto = 7
-        XCTAssertEqual(try journal().options.dureePhoto, 7)
+        XCTAssertEqual(try ferme().options.dureePhoto, 7)
     }
 }

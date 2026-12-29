@@ -36,6 +36,14 @@ final class GesteCaptureTests: XCTestCase {
         XCTAssertEqual(geste.appuyer(a: 0.8), .commencerFilm)
     }
 
+    func test_zoom_en_montant_le_doigt() {
+        XCTAssertEqual(GesteCapture.zoom(depart: 1, montee: 8), 1, "un doigt qui tremble ne zoome pas")
+        XCTAssertEqual(GesteCapture.zoom(depart: 1, montee: 102), 2, accuracy: 0.001)
+        XCTAssertEqual(GesteCapture.zoom(depart: 2, montee: 102), 4, accuracy: 0.001)
+        XCTAssertEqual(GesteCapture.zoom(depart: 1, montee: 2000), 8)
+        XCTAssertEqual(GesteCapture.zoom(depart: 3, montee: -500), 3, "descendre le doigt ne dézoome pas")
+    }
+
     func test_interruption() {
         _ = geste.appuyer(a: 0)
         XCTAssertEqual(geste.interrompre(a: 0.1), .jeterFilm)

@@ -12,10 +12,11 @@ struct EcranSouvenir: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Entete { fermer() } titre: {
-                Text(souvenir.jour.dateLongue).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            } droite: {}
-            .padding(.bottom, 8)
+            HStack {
+                BoutonRond(symbole: "xmark", nom: "Fermer") { fermer() }
+                Spacer()
+            }
+            .padding(.horizontal, 12)
             Group {
                 if souvenir.estVideo {
                     Lecteur(fichier: souvenir.fichier)
@@ -27,9 +28,16 @@ struct EcranSouvenir: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Button("Supprimer") { confirmation = true }.buttonStyle(BoutonVide()).padding(16)
+            HStack {
+                Text(souvenir.jour.dateLongue).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Supprimer") { confirmation = true }.frame(minHeight: 44).contentShape(.rect)
+            }
+            .padding(.horizontal, 22).padding(.vertical, 10)
         }
-        .background(Color.fond.ignoresSafeArea())
+        .foregroundStyle(.white)
+        .background(Color.black.ignoresSafeArea())
+        .statusBarHidden()
         .task { if !souvenir.estVideo { image = await Vignettes.image(souvenir.fichier, video: false, cote: 2600) } }
         .alert("Supprimer ce souvenir ?", isPresented: $confirmation) {
             Button("Supprimer", role: .destructive, action: supprimer)
@@ -61,10 +69,17 @@ struct EcranLecture: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Entete { fermer() } titre: {} droite: {}
+            HStack {
+                BoutonRond(symbole: "xmark", nom: "Fermer") { fermer() }
+                Spacer()
+                ShareLink(item: fichier) { Text("Partager").frame(minHeight: 44).contentShape(.rect) }
+            }
+            .padding(.leading, 12).padding(.trailing, 22)
             Lecteur(fichier: fichier)
         }
-        .background(Color.fond.ignoresSafeArea())
+        .foregroundStyle(.white)
+        .background(Color.black.ignoresSafeArea())
+        .statusBarHidden()
     }
 }
 

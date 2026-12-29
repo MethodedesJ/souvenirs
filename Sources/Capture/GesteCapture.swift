@@ -5,6 +5,12 @@ struct GesteCapture {
     enum Action: Equatable { case rien, commencerFilm, prendrePhoto, terminerFilm, jeterFilm }
 
     static let seuil = 0.3
+    static let zoomMax = 8.0
+
+    /// Le doigt qui monte pendant un film zoome : deux fois plus près tous les 90 points, sans compter les premiers, qui tremblent.
+    static func zoom(depart: Double, montee: Double) -> Double {
+        min(zoomMax, depart * exp2(max(0, montee - 12) / 90))
+    }
 
     private var debut: TimeInterval?
     private var ecriture = false

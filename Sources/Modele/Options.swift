@@ -56,6 +56,8 @@ struct Options: Equatable {
     var souvenirsGardes = SouvenirsGardes.tous
     var dureePhoto = 10
     private(set) var dureeVideo = 10
+    /// Tout en haut, rien n'est condensé.
+    var dureeCondensee = 30
     var vitesseVideo = 10
     var format = FormatVideo.vertical
     var cadrage = Cadrage.recadre
@@ -70,6 +72,8 @@ struct Options: Equatable {
     var finDeJournee = 0
     var apparence = Apparence.automatique
     var copieDansPhotos = true
+    /// Sans valeur nulle : deux options égales s'écrivent pareil.
+    var ajustements: [Ajustement: Int] = [:]
 
     /// Refuse, sans rien changer, une durée plus longue que ce qui est filmé.
     mutating func fixerDureeVideo(_ dixiemes: Int) -> Bool {
@@ -104,6 +108,7 @@ struct MagasinOptions {
         o.dureePhoto = entier("dureePhoto", o.dureePhoto, Options.bornesDuree)
         o.fixerDureeMaxFilmee(entier("dureeMaxFilmee", o.dureeMaxFilmee, Options.bornesDureeMax))
         _ = o.fixerDureeVideo(min(entier("dureeVideo", o.dureeVideo, Options.bornesDuree), o.dureeMaxFilmee))
+        o.dureeCondensee = entier("dureeCondensee", o.dureeCondensee, Options.bornesDuree)
         o.vitesseVideo = entier("vitesseVideo", o.vitesseVideo, Options.bornesVitesse)
         o.format = choix("format", o.format)
         o.cadrage = choix("cadrage", o.cadrage)
@@ -117,19 +122,32 @@ struct MagasinOptions {
         o.finDeJournee = entier("finDeJournee", o.finDeJournee, Options.bornesFinDeJournee)
         o.apparence = choix("apparence", o.apparence)
         o.copieDansPhotos = reglages.object(forKey: "copieDansPhotos") as? Bool ?? o.copieDansPhotos
+        for a in Ajustement.allCases {
+            let valeur = entier(cle(a), 0, a.bornes)
+            if valeur != 0 { o.ajustements[a] = valeur }
+        }
         return o
     }
 
     func ecrire(_ o: Options) {
         let valeurs: [String: Any] = [
             "souvenirsGardes": o.souvenirsGardes.rawValue, "dureePhoto": o.dureePhoto, "dureeVideo": o.dureeVideo,
-            "vitesseVideo": o.vitesseVideo, "format": o.format.rawValue, "cadrage": o.cadrage.rawValue,
+            "dureeCondensee": o.dureeCondensee, "vitesseVideo": o.vitesseVideo, "format": o.format.rawValue, "cadrage": o.cadrage.rawValue,
             "sonGarde": o.sonGarde, "dateAffichee": o.dateAffichee, "qualiteFinale": o.qualiteFinale.rawValue,
             "dureeMaxFilmee": o.dureeMaxFilmee, "qualitePhoto": o.qualitePhoto.rawValue, "qualiteVideo": o.qualiteVideo.rawValue,
             "imagesParSeconde": o.imagesParSeconde, "compression": o.compression.rawValue, "finDeJournee": o.finDeJournee,
             "apparence": o.apparence.rawValue, "copieDansPhotos": o.copieDansPhotos,
         ]
         for (cle, valeur) in valeurs { reglages.set(valeur, forKey: cle) }
+        for a in Ajustement.allCases { reglages.set(o.ajustements[a], forKey: cle(a)) }
+    }
+
+    private func cle(_ a: Ajustement) -> String { "ajuster-\(a.rawValue)" }
+
+    /// Souvenirs dont la copie vers Photos n'est pas encore faite.
+    var copiesEnAttente: Set<String> {
+        get { Set(reglages.stringArray(forKey: "copiesEnAttente") ?? []) }
+        nonmutating set { reglages.set(Array(newValue), forKey: "copiesEnAttente") }
     }
 
     /// Vrai la première fois seulement. Sert aux messages à ne dire qu'une fois.
@@ -152,13 +170,13 @@ enum Groupe: String, CaseIterable { case video = "La vidéo", capture = "La capt
 
 /// Les lignes de l'écran des options, dans l'ordre où elles s'affichent.
 enum Reglage: CaseIterable {
-    case souvenirsGardes, dureePhoto, dureeVideo, vitesseVideo, format, cadrage, sonGarde, dateAffichee, qualiteFinale
+    case souvenirsGardes, dureePhoto, dureeVideo, dureeCondensee, vitesseVideo, format, cadrage, sonGarde, dateAffichee, qualiteFinale, ajuster
     case dureeMaxFilmee, qualitePhoto, qualiteVideo, imagesParSeconde, compression, finDeJournee
     case apparence, copieDansPhotos
 
     var groupe: Groupe {
         switch self {
-        case .souvenirsGardes, .dureePhoto, .dureeVideo, .vitesseVideo, .format, .cadrage, .sonGarde, .dateAffichee, .qualiteFinale: .video
+        case .souvenirsGardes, .dureePhoto, .dureeVideo, .dureeCondensee, .vitesseVideo, .format, .cadrage, .sonGarde, .dateAffichee, .ajuster, .qualiteFinale: .video
         case .dureeMaxFilmee, .qualitePhoto, .qualiteVideo, .imagesParSeconde, .compression, .finDeJournee: .capture
         case .apparence, .copieDansPhotos: .app
         }
@@ -171,12 +189,14 @@ enum Reglage: CaseIterable {
         switch self {
         case .souvenirsGardes: ("Souvenirs gardés", "Tous : chaque souvenir coché passe dans la vidéo. Un par jour : en cocher un autre remplace le premier.")
         case .dureePhoto: ("Durée d'une photo", "Temps pendant lequel chaque photo reste à l'écran dans la vidéo finale.")
-        case .dureeVideo: ("Durée d'une vidéo", "Temps gardé de chaque clip. Il ne peut pas dépasser la durée filmée.")
+        case .dureeVideo: ("Couper les vidéos", "Un clip plus long que cette durée est coupé, sans être accéléré. Elle ne peut pas dépasser la durée filmée.")
+        case .dureeCondensee: ("Condenser les vidéos", "Le clip entier est montré, accéléré juste assez pour tenir dans cette durée. À 0,7 s, un clip filmé en 1 s passe en entier en 0,7 s. Un clip déjà plus court ne change pas.")
         case .vitesseVideo: ("Accélérer les vidéos", "Vitesse des clips dans la vidéo finale. À ×2, un clip filmé en 2 s passe en 1 s, et un clip filmé en 1 s passe en 0,5 s.")
         case .format: ("Format vidéo", "Forme de la vidéo finale.")
         case .cadrage: ("Cadrage", "Recadré : l'image remplit l'écran, ses bords peuvent être coupés. Avec bandes : l'image est entière, entourée de noir.")
         case .sonGarde: ("Son des vidéos", "Garde ou retire le son enregistré avec chaque clip.")
         case .dateAffichee: ("Date affichée", "Affiche le jour dans un coin de la vidéo.")
+        case .ajuster: ("Ajuster l'image", "Change les couleurs et la lumière de toute la vidéo finale. Tes souvenirs gardés ne changent pas.")
         case .qualiteFinale: ("Qualité de la vidéo finale", "Finesse de la vidéo créée. Au-delà de la qualité filmée, elle pèse plus lourd sans être plus nette.")
         case .dureeMaxFilmee: ("Durée max filmée", "Durée maximale d'un appui long. Un clip déjà filmé ne pourra pas être rallongé ensuite.")
         case .qualitePhoto: ("Qualité photo", "Plus la qualité est haute, plus chaque photo prend de place sur ton iPhone.")

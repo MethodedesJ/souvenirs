@@ -5,7 +5,6 @@ final class MoisEcranTests: XCTestCase {
         let app = lancer("-apparence", "claire")
         ouvrirMois(app)
         XCTAssertTrue(app.staticTexts["7 souvenirs, 7,0 s"].exists)
-        XCTAssertTrue(app.buttons["Photo du 24, décochée"].exists)
         // Laisse aux vignettes le temps de se charger avant la capture.
         sleep(3)
         capturer(app, "mois-clair")
@@ -13,6 +12,9 @@ final class MoisEcranTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["6 souvenirs, 6,0 s"].waitForExistence(timeout: 5))
         app.buttons["Photo du 27, décochée"].tap()
         XCTAssertTrue(app.staticTexts["7 souvenirs, 7,0 s"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Photo du 24, décochée"].waitForExistence(timeout: 5))
+        capturer(app, "mois-clair-bas")
     }
 
     func test_un_par_jour() {
@@ -30,7 +32,7 @@ final class MoisEcranTests: XCTestCase {
     func test_supprimer_demande_confirmation() {
         let app = lancer("-apparence", "claire")
         ouvrirMois(app)
-        app.buttons["Photo du 27, cochée"].press(forDuration: 1)
+        app.buttons["Voir la photo du 27"].tap()
         XCTAssertTrue(app.buttons["Supprimer"].waitForExistence(timeout: 5))
         sleep(2)
         capturer(app, "souvenir-photo")
@@ -41,7 +43,7 @@ final class MoisEcranTests: XCTestCase {
         app.buttons["Fermer"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Photo du 27, cochée"].waitForExistence(timeout: 5))
 
-        app.buttons["Photo du 27, cochée"].press(forDuration: 1)
+        app.buttons["Voir la photo du 27"].tap()
         XCTAssertTrue(app.buttons["Supprimer"].waitForExistence(timeout: 5))
         app.buttons["Supprimer"].tap()
         app.alerts.buttons["Supprimer"].tap()
@@ -52,7 +54,7 @@ final class MoisEcranTests: XCTestCase {
     func test_voir_un_clip() {
         let app = lancer("-apparence", "sombre")
         ouvrirMois(app)
-        app.buttons["Vidéo du 25, cochée"].firstMatch.press(forDuration: 1)
+        app.buttons["Voir la vidéo du 25"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Supprimer"].waitForExistence(timeout: 5))
         sleep(2)
         capturer(app, "souvenir-clip")
@@ -88,7 +90,10 @@ final class MoisEcranTests: XCTestCase {
         let app = lancer()
         ouvrirMois(app)
         let coches = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', cochée'"))
-        for _ in 0..<7 { coches.firstMatch.tap() }
+        for _ in 0..<7 {
+            if !coches.firstMatch.exists { app.swipeUp() }
+            coches.firstMatch.tap()
+        }
         XCTAssertTrue(app.staticTexts["Aucun souvenir coché"].waitForExistence(timeout: 5))
         app.buttons["Créer la vidéo"].tap()
         XCTAssertTrue(app.staticTexts["Coche au moins un souvenir."].waitForExistence(timeout: 5))
@@ -103,13 +108,15 @@ final class MoisEcranTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["La vidéo"].waitForExistence(timeout: 5))
         app.buttons["Fermer"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["La vidéo"].waitForNonExistence(timeout: 5))
-        app.buttons["Fermer"].firstMatch.tap()
+        app.buttons["Caméra"].tap()
         XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(timeout: 5))
 
-        ouvrirMois(app)
+        // Rouvrir l'app ramène à la caméra, même depuis les options.
+        ouvrirOptions(app)
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["0 pris"].isHittable)
+        XCTAssertTrue(app.staticTexts["La vidéo"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Déclencheur"].isHittable)
     }
 }

@@ -1,8 +1,8 @@
 import CoreImage
 import UIKit
 
-/// Met une image à la taille de la vidéo, sur fond noir.
-func placer(_ image: CIImage, dans taille: CGSize, _ cadrage: Cadrage) -> CIImage {
+/// Met une image à la taille de la vidéo, sur fond noir. Les réglages ne touchent que l'image, jamais les bandes.
+func placer(_ image: CIImage, dans taille: CGSize, _ cadrage: Cadrage, _ ajustements: [Ajustement: Int] = [:]) -> CIImage {
     let cadre = CGRect(origin: .zero, size: taille)
     let (x, y) = (taille.width / image.extent.width, taille.height / image.extent.height)
     var echelle = cadrage == .recadre ? max(x, y) : min(x, y)
@@ -13,7 +13,7 @@ func placer(_ image: CIImage, dans taille: CGSize, _ cadrage: Cadrage) -> CIImag
             .concatenating(CGAffineTransform(scaleX: echelle, y: echelle))
             .concatenating(CGAffineTransform(translationX: cadre.midX, y: cadre.midY)),
         highQualityDownsample: true)
-    return placee.composited(over: CIImage(color: .black)).cropped(to: cadre)
+    return ajuster(placee.cropped(to: cadre), ajustements).composited(over: CIImage(color: .black)).cropped(to: cadre)
 }
 
 /// Redresse une image de clip. `redresse` compte les lignes depuis le haut, Core Image depuis le bas.

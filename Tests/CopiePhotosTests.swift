@@ -15,8 +15,19 @@ final class CopiePhotosTests: XCTestCase {
     private let photos = FauxPhotos()
     private var journal: Journal!
 
+    private var racine: URL!
+    private var reglages: UserDefaults!
+
     override func setUp() async throws {
-        journal = Journal(bibliotheque: try Bibliotheque(racine: dossierNeuf()), magasin: MagasinOptions(reglagesNeufs()), photos: photos)
+        (racine, reglages) = (dossierNeuf(), reglagesNeufs())
+        try await relancer()
+    }
+
+    /// Ferme et rouvre l'app.
+    private func relancer() async throws {
+        journal = Journal(bibliotheque: try Bibliotheque(racine: racine), magasin: MagasinOptions(reglages), photos: photos)
+        await journal.charger()
+        _ = await journal.copie?.value
     }
 
     @discardableResult
@@ -65,6 +76,23 @@ final class CopiePhotosTests: XCTestCase {
         try await prendre()
         XCTAssertNil(journal.message)
         XCTAssertEqual(journal.parJour.values.first?.count, 2)
+    }
+
+    func test_une_copie_ratee_est_reprise_au_lancement_suivant() async throws {
+        photos.erreur = CocoaError(.fileWriteOutOfSpace)
+        try await prendre()
+        let supprimee = try await prendre()
+        try journal.supprimer(supprimee)
+        photos.erreur = nil
+
+        journal.options.copieDansPhotos = false
+        try await relancer()
+        XCTAssertEqual(photos.recus, [], "option coupée entre-temps")
+        journal.options.copieDansPhotos = true
+        try await relancer()
+        XCTAssertEqual(photos.recus, ["photo 1000000.heic 1000"])
+        try await relancer()
+        XCTAssertEqual(photos.recus.count, 1, "une copie réussie ne se refait pas")
     }
 
     func test_supprimer_ne_touche_pas_a_photos() async throws {

@@ -37,7 +37,6 @@ struct Jour: Hashable, Comparable {
     var texte: String { mois.texte + String(format: "-%02d", numero) }
     var mois: Mois { Mois(annee, numeroMois) }
 
-    var titre: String { "\(jourDeSemaine.capitalized) \(numero)" }
     var abrege: String { String(jourDeSemaine.prefix(3)) }
     var dateLongue: String { "\(numero) \(Mois.noms[numeroMois - 1])" }
 
@@ -66,7 +65,6 @@ struct Mois: Hashable, Comparable {
     var titre: String { "\(Mois.noms[numero - 1].capitalized) \(annee)" }
     var precedent: Mois { numero == 1 ? Mois(annee - 1, 12) : Mois(annee, numero - 1) }
     var suivant: Mois { numero == 12 ? Mois(annee + 1, 1) : Mois(annee, numero + 1) }
-    var jours: [Jour] { (1...nombreDeJours).map { Jour(self, $0) } }
 
     fileprivate var nombreDeJours: Int {
         let premier = Calendar.neutre.date(from: DateComponents(year: annee, month: numero, day: 1))!
