@@ -64,12 +64,13 @@ final class AjustementTests: XCTestCase {
         XCTAssertGreaterThan(vert[1], (vert[0] + vert[2]) / 2 + 8, "\(vert)")
     }
 
-    /// Un bord plus net s'assombrit du côté sombre et s'éclaire du côté clair.
+    /// Un bord plus net s'assombrit du côté sombre et s'éclaire du côté clair, sans finir cerné de noir.
     func test_nettete_et_definition() {
         let bord = uni(160, 160, 160).cropped(to: CGRect(x: 100, y: 0, width: 100, height: 200)).composited(over: uni(90, 90, 90))
         for reglage in [Ajustement.nettete, .definition] {
             let image = ajuster(bord, [reglage: 100])
             XCTAssertLessThan(rvb(image, 99)[1], 87, reglage.titre)
+            XCTAssertGreaterThan(rvb(image, 99)[1], 40, reglage.titre)
             XCTAssertGreaterThan(rvb(image, 100)[1], 163, reglage.titre)
         }
     }

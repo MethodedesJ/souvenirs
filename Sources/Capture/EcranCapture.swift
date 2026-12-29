@@ -100,20 +100,15 @@ struct EcranCapture: View {
 
     /// Le doigt se pose, l'anneau grossit. Passé le seuil, il devient rouge et se remplit jusqu'à la durée max.
     private var declencheur: some View {
-        TimelineView(.animation(paused: !camera.filme)) { instant in
-            let ecoule = camera.filme ? instant.date.timeIntervalSince(camera.filmeDepuis ?? instant.date) : 0
-            ZStack {
-                Circle().fill(.white.opacity(camera.filmeDepuis != nil && !camera.filme ? 0.5 : 0)).padding(3)
-                Circle().stroke(.white.opacity(camera.filme ? 0.6 : 1), lineWidth: 6)
-                if camera.filme {
-                    Circle().fill(Color.film).padding(13)
-                    Circle().trim(from: 0, to: min(1, max(0, ecoule * 10 / Double(dureeMax))))
-                        .stroke(Color.film, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                }
+        ZStack {
+            Circle().fill(.white.opacity(camera.filmeDepuis != nil && !camera.filme ? 0.5 : 0)).padding(3)
+            Circle().stroke(.white.opacity(camera.filme ? 0.6 : 1), lineWidth: 6)
+            if camera.filme {
+                Circle().fill(Color.film).padding(13)
+                Arc(duree: Double(dureeMax) / 10)
             }
-            .frame(width: 80, height: 80)
         }
+        .frame(width: 80, height: 80)
         .scaleEffect(camera.filmeDepuis == nil ? 1 : 1.24)
         .animation(.spring(duration: 0.2, bounce: 0.4), value: camera.filmeDepuis == nil)
         .overlay { Doigt(pose: camera.appuyer, monte: camera.glisser, leve: camera.relacher).padding(-10) }
@@ -123,6 +118,19 @@ struct EcranCapture: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { camera.photographier() }
         .accessibilityAction(named: "Filmer") { camera.appuyer() }
+    }
+}
+
+/// Le temps filmé. Il part du seuil déjà écoulé, et se ferme à la durée max.
+private struct Arc: View {
+    let duree: Double
+    @State private var ferme = false
+
+    var body: some View {
+        Circle().trim(from: 0, to: ferme ? 1 : GesteCapture.seuil / duree)
+            .stroke(Color.film, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .onAppear { withAnimation(.linear(duration: duree - GesteCapture.seuil)) { ferme = true } }
     }
 }
 

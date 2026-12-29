@@ -113,6 +113,8 @@ struct EcranMois: View {
             .background(Color.fond)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityElement(children: .combine)
+            // Servie d'abord : sinon la grille se contente de la moitié de la ligne.
+            .layoutPriority(1)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 3), spacing: 5) {
                 ForEach(journal.parJour[jour] ?? []) { souvenir in
                     Tuile(souvenir: souvenir, cochee: journal.estCoche(souvenir)) { enGrand = souvenir } basculer: { journal.basculer(souvenir) }

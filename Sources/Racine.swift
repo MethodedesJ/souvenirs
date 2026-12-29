@@ -84,11 +84,11 @@ struct Racine: View {
             onglet(.souvenirs, "Souvenirs", "photo.stack")
                 // Le compte change à l'arrivée de l'image, pas à son départ.
                 .symbolEffect(.bounce, value: arrives)
-                .overlay(alignment: .topTrailing) {
+                .overlay(alignment: .top) {
                     if arrives > 0 {
                         Text("\(arrives)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.black)
                             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-                            .background(.white, in: .capsule).offset(x: -26, y: 4).allowsHitTesting(false)
+                            .background(.white, in: .capsule).offset(x: 15, y: 4).allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
                 }

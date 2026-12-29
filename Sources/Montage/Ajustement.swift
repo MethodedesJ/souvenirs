@@ -83,12 +83,12 @@ func ajuster(_ image: CIImage, _ valeurs: [Ajustement: Int]) -> CIImage {
     }
     if v(.definition) != 0 {
         let f = CIFilter.unsharpMask()
-        (f.radius, f.intensity) = (Float(min(cadre.width, cadre.height)) * 0.02, 0.8 * v(.definition))
+        (f.radius, f.intensity) = (Float(min(cadre.width, cadre.height)) * 0.02, 0.5 * v(.definition))
         passer(f)
     }
     if v(.nettete) != 0 {
         let f = CIFilter.sharpenLuminance()
-        (f.radius, f.sharpness) = (1.7, 1.5 * v(.nettete))
+        (f.radius, f.sharpness) = (1.7, 0.6 * v(.nettete))
         passer(f)
     }
     if v(.vignette) != 0 {
