@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: { cible: [SouvenirsTests, SouvenirsEcrans/CaptureEcranTests, SouvenirsEcrans/MoisEcranTests, SouvenirsEcrans/OptionsEcranTests] }
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
