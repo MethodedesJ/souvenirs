@@ -36,7 +36,8 @@ final class OptionsEcranTests: XCTestCase {
         XCTAssertTrue(app.sliders["Accélérer les vidéos"].exists)
         let condenser = app.sliders["Condenser les vidéos"]
         XCTAssertEqual(condenser.value as? String, "Non")
-        condenser.adjust(toNormalizedSliderPosition: 0)
+        // Le robot ne sait pas lire « Non » comme une position : son premier geste s'arrête en route.
+        for _ in 0..<4 where condenser.value as? String != "0,3 s" { condenser.adjust(toNormalizedSliderPosition: 0) }
         XCTAssertEqual(condenser.value as? String, "0,3 s")
         app.buttons["Fermer"].firstMatch.tap()
         // Quatre photos d'une seconde, trois clips d'une seconde ramenés à 0,3 s.
