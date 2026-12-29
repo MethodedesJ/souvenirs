@@ -84,7 +84,7 @@ final class EnregistreurTests: XCTestCase {
     /// Micro refusé et durée max poussée à fond : l'écrivain ne doit pas attendre un son qui ne viendra jamais.
     func test_trois_secondes_sans_micro() async throws {
         var options = Options()
-        options.dureeMaxFilmee = 30
+        options.fixerDureeMaxFilmee(30)
         let e = try enregistreur(options: options)
         try await filmer(e, 95, son: false)
         let ms = try await e.terminer()

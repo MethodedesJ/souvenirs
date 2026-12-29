@@ -23,6 +23,8 @@ extension XCTestCase {
     }
 
     func capturer(_ app: XCUIApplication, _ nom: String) {
+        // Laisse finir les fondus.
+        sleep(1)
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = nom
         image.lifetime = .keepAlways

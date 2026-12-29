@@ -37,6 +37,8 @@ enum Demo {
             kCVPixelBufferWidthKey as String: rangee.width, kCVPixelBufferHeightKey as String: rangee.height,
         ])
         let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: Son.aac)
+        // Sans cela, l'image attend parfois le son, qui attend l'image.
+        (image.expectsMediaDataInRealTime, audio.expectsMediaDataInRealTime) = (true, true)
         ecrivain.add(image)
         if son { ecrivain.add(audio) }
         guard ecrivain.startWriting() else { throw ecrivain.error! }
