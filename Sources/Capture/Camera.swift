@@ -26,6 +26,7 @@ final class Camera {
     private var limite: Task<Void, Never>?
     private var effacement: Task<Void, Never>?
     private var assezDePlace = true
+    private var lancee = false
 
     init(journal: Journal) {
         self.journal = journal
@@ -74,6 +75,7 @@ final class Camera {
     }
 
     private func lancer(avecSon: Bool) async {
+        lancee = true
         do {
             let appareil = try await moteur.demarrer(journal.options, position, avecSon: avecSon)
             if filmables.isEmpty { filmables = Moteur.filmables(.back) }
@@ -104,6 +106,8 @@ final class Camera {
         case AVCaptureSession.interruptionEndedNotification:
             if etat == .interrompue { etat = .prete }
         default:
+            // Créer l'aperçu suffit à lever une erreur là où la caméra n'est pas encore permise.
+            guard lancee else { return }
             Task { await lancer(avecSon: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized) }
         }
     }
