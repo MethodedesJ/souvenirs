@@ -42,11 +42,9 @@ final class CaptureEcranTests: XCTestCase {
     func test_glisser() {
         let app = lancer("-apparence", "claire", "-camera", "image")
         capturer(app, "capture-image")
-        glisser(app, de: 0.1, a: 0.9)
-        XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForExistence(timeout: 5))
+        glisser(app, de: 0.1, a: 0.9, jusqua: app.staticTexts["Décembre 2026"])
         XCTAssertTrue(app.buttons["Déclencheur"].waitForNonExistence(timeout: 5))
-        glisser(app, de: 0.9, a: 0.1)
-        XCTAssertTrue(app.buttons["Déclencheur"].waitForExistence(timeout: 5))
+        glisser(app, de: 0.9, a: 0.1, jusqua: app.buttons["Déclencheur"])
         XCTAssertTrue(app.staticTexts["Décembre 2026"].waitForNonExistence(timeout: 5))
     }
 

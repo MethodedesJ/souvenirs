@@ -25,16 +25,21 @@ extension XCTestCase {
     }
 
     /// `adjust` cherche le bouton d'après la valeur lue, et « Non » n'est pas une position. Le doigt part donc de `depart` et dépasse le bord.
+    /// Il s'arrête avant de se lever : sur un Mac lent, un curseur lâché en plein élan saute ailleurs, même celui d'Apple.
     func tirerAuDebut(_ curseur: XCUIElement, depart: Double, _ valeur: String) {
         curseur.coordinate(withNormalizedOffset: CGVector(dx: depart, dy: 0.5))
-            .press(forDuration: 0.2, thenDragTo: curseur.coordinate(withNormalizedOffset: CGVector(dx: -0.03, dy: 0.5)))
+            .press(forDuration: 0.2, thenDragTo: curseur.coordinate(withNormalizedOffset: CGVector(dx: -0.03, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.6)
         XCTAssertEqual(curseur.value as? String, valeur)
     }
 
-    /// `swipeRight` est si bref qu'un Mac en retard de 150 ms le reçoit d'un bloc, et iOS n'y voit pas un glissement.
-    func glisser(_ app: XCUIApplication, de: Double, a: Double) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: de, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: a, dy: 0.5)), withVelocity: 600, thenHoldForDuration: 0)
+    /// Un Mac en retard reçoit parfois tout le geste d'un bloc, et iOS n'y voit pas un glissement. Le robot recommence alors, deux fois au plus.
+    func glisser(_ app: XCUIApplication, de: Double, a: Double, jusqua cible: XCUIElement) {
+        for _ in 0..<3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: de, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: a, dy: 0.5)), withVelocity: 600, thenHoldForDuration: 0)
+            if cible.waitForExistence(timeout: 5) { return }
+        }
+        XCTFail("La page n'a pas changé")
     }
 
     func capturer(_ app: XCUIApplication, _ nom: String) {
