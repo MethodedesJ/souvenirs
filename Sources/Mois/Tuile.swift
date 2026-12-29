@@ -74,7 +74,17 @@ enum Vignettes {
             let generateur = AVAssetImageGenerator(asset: AVURLAsset(url: fichier))
             generateur.appliesPreferredTrackTransform = true
             generateur.maximumSize = CGSize(width: cote, height: cote)
-            return (try? await generateur.image(at: .zero).image).map { UIImage(cgImage: $0) }
+            // Le décodeur cale parfois quand plusieurs clips s'ouvrent à la fois : il répond à l'essai suivant.
+            for _ in 0..<5 {
+                do {
+                    return UIImage(cgImage: try await generateur.image(at: .zero).image)
+                } catch AVError.decodeFailed {
+                    try? await Task.sleep(for: .milliseconds(300))
+                } catch {
+                    return nil
+                }
+            }
+            return nil
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,

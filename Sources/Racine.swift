@@ -81,30 +81,30 @@ struct Racine: View {
 
     private var menu: some View {
         HStack(spacing: 0) {
-            onglet(.souvenirs, "Souvenirs", "photo.stack")
-                // Le compte change à l'arrivée de l'image, pas à son départ.
-                .symbolEffect(.bounce, value: arrives)
-                .overlay(alignment: .top) {
-                    if arrives > 0 {
-                        Text("\(arrives)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.black)
-                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-                            .background(.white, in: .capsule).offset(x: 15, y: 4).allowsHitTesting(false)
-                            .accessibilityHidden(true)
+            if !camera.filme {
+                onglet(.souvenirs, "Souvenirs", "photo.stack")
+                    // Le compte change à l'arrivée de l'image, pas à son départ.
+                    .symbolEffect(.bounce, value: arrives)
+                    .overlay(alignment: .top) {
+                        if arrives > 0 {
+                            Text("\(arrives)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.black)
+                                .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                                .background(.white, in: .capsule).offset(x: 15, y: 4).allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }
-                .accessibilityLabel("Souvenirs")
-                .accessibilityValue("\(pris) pris aujourd'hui")
-            onglet(.camera, "Caméra", "camera")
-                .disabled(creation)
-                .opacity(creation ? 0.4 : 1)
+                    .accessibilityLabel("Souvenirs")
+                    .accessibilityValue("\(pris) pris aujourd'hui")
+                onglet(.camera, "Caméra", "camera")
+                    .disabled(creation)
+                    .opacity(creation ? 0.4 : 1)
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: Self.hauteurMenu)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .environment(\.colorScheme, .dark)
-        .opacity(camera.filme ? 0 : 1)
         .animation(.easeOut(duration: 0.15), value: camera.filme)
-        .accessibilityHidden(camera.filme)
     }
 
     private var arrives: Int { camera.prise?.ajoutee == true ? pris - 1 : pris }

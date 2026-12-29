@@ -22,7 +22,8 @@ struct EcranCapture: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 170).allowsHitTesting(false).opacity(camera.filme ? 0 : 1)
             }
-            .overlay(alignment: .topTrailing) { if utilisable { boutons } }
+            // Retirés, et pas seulement transparents : VoiceOver les lirait encore.
+            .overlay(alignment: .topTrailing) { if utilisable, !camera.filme { boutons } }
             .overlay(alignment: .bottom) { declencheur.opacity(utilisable ? 1 : 0.4).padding(.bottom, 32) }
             .animation(.easeOut(duration: 0.15), value: camera.filme)
             .foregroundStyle(.white)
@@ -94,8 +95,6 @@ struct EcranCapture: View {
                 .accessibilityValue(camera.flash ? "Activé" : "Coupé")
         }
         .padding(.top, max(haut, 16)).padding(.trailing, 14)
-        .opacity(camera.filme ? 0 : 1)
-        .accessibilityHidden(camera.filme)
     }
 
     /// Le doigt se pose, l'anneau grossit. Passé le seuil, il devient rouge et se remplit jusqu'à la durée max.
