@@ -36,7 +36,7 @@ final class OptionsEcranTests: XCTestCase {
         XCTAssertTrue(app.sliders["Accélérer les vidéos"].exists)
         let condenser = app.sliders["Condenser les vidéos"]
         XCTAssertEqual(condenser.value as? String, "Non")
-        tirerAuDebut(condenser, "0,3 s")
+        tirerAuDebut(condenser, depart: 0.95, "0,3 s")
         app.buttons["Fermer"].firstMatch.tap()
         // Quatre photos d'une seconde, trois clips d'une seconde ramenés à 0,3 s.
         XCTAssertTrue(app.staticTexts["7 souvenirs, 4,9 s"].waitForExistence(timeout: 5))
@@ -62,7 +62,7 @@ final class OptionsEcranTests: XCTestCase {
         XCTAssertTrue(app.sliders["Exposition"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.images["Aperçu"].waitForExistence(timeout: 10))
         capturer(app, "ajuster-regle")
-        tirerAuDebut(app.sliders["Exposition"], "-100")
+        tirerAuDebut(app.sliders["Exposition"], depart: 0.5, "-100")
         app.buttons["Explication : Exposition"].tap()
         XCTAssertTrue(app.buttons["Compris"].waitForExistence(timeout: 5))
         app.buttons["Compris"].tap()

@@ -37,6 +37,8 @@ struct Curseur: View {
     let bornes: ClosedRange<Int>
     let nom: (Int) -> String
     let fixer: (Int) -> Void
+    /// Là où le doigt tient le bouton. Lui rendre la valeur arrondie pendant qu'il tire le ferait repartir en arrière.
+    @State private var position: Double?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,10 +46,13 @@ struct Curseur: View {
                 Text(nom(valeur)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Color.texte).accessibilityHidden(true)
             }
             // Sans `step`, qui dessinerait une graduation par cran : l'arrondi se fait ici.
-            Slider(value: Binding { Double(valeur) } set: { nouvelle in
-                let arrondie = Int(nouvelle.rounded())
-                if arrondie != valeur { fixer(arrondie) }
-            }, in: Double(bornes.lowerBound)...Double(bornes.upperBound))
+            Slider(value: Binding { position ?? Double(valeur) } set: { nouvelle in
+                let avant = Int((position ?? Double(valeur)).rounded()), arrondie = Int(nouvelle.rounded())
+                position = nouvelle
+                if arrondie != avant { fixer(arrondie) }
+            }, in: Double(bornes.lowerBound)...Double(bornes.upperBound), onEditingChanged: { if !$0 { position = nil } })
+            // Une valeur changée d'ailleurs, ou limitée, reprend la main sur le doigt.
+            .onChange(of: valeur) { if let position, Int(position.rounded()) != $1 { self.position = nil } }
             .tint(Color.accent)
             .padding(.bottom, 12)
             .accessibilityLabel(titre)
