@@ -36,9 +36,7 @@ final class OptionsEcranTests: XCTestCase {
         XCTAssertTrue(app.sliders["Accélérer les vidéos"].exists)
         let condenser = app.sliders["Condenser les vidéos"]
         XCTAssertEqual(condenser.value as? String, "Non")
-        // Le robot ne sait pas lire « Non » comme une position : son premier geste s'arrête en route.
-        for _ in 0..<4 where condenser.value as? String != "0,3 s" { condenser.adjust(toNormalizedSliderPosition: 0) }
-        XCTAssertEqual(condenser.value as? String, "0,3 s")
+        tirerAuDebut(condenser, "0,3 s")
         app.buttons["Fermer"].firstMatch.tap()
         // Quatre photos d'une seconde, trois clips d'une seconde ramenés à 0,3 s.
         XCTAssertTrue(app.staticTexts["7 souvenirs, 4,9 s"].waitForExistence(timeout: 5))
@@ -64,8 +62,7 @@ final class OptionsEcranTests: XCTestCase {
         XCTAssertTrue(app.sliders["Exposition"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.images["Aperçu"].waitForExistence(timeout: 10))
         capturer(app, "ajuster-regle")
-        app.sliders["Exposition"].adjust(toNormalizedSliderPosition: 0)
-        XCTAssertEqual(app.sliders["Exposition"].value as? String, "-100")
+        tirerAuDebut(app.sliders["Exposition"], "-100")
         app.buttons["Explication : Exposition"].tap()
         XCTAssertTrue(app.buttons["Compris"].waitForExistence(timeout: 5))
         app.buttons["Compris"].tap()

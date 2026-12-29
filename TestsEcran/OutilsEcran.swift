@@ -24,6 +24,12 @@ extension XCTestCase {
         XCTAssertTrue(app.staticTexts["La vidéo"].waitForExistence(timeout: 10))
     }
 
+    /// Le robot s'arrête souvent en route : il recommence jusqu'à atteindre le bout du curseur.
+    func tirerAuDebut(_ curseur: XCUIElement, _ valeur: String) {
+        for _ in 0..<5 where curseur.value as? String != valeur { curseur.adjust(toNormalizedSliderPosition: 0) }
+        XCTAssertEqual(curseur.value as? String, valeur)
+    }
+
     func capturer(_ app: XCUIApplication, _ nom: String) {
         // Laisse finir les fondus.
         sleep(1)

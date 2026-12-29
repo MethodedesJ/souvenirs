@@ -24,10 +24,15 @@ jobs:
           xcrun simctl bootstatus "$IPHONE" -b &
           xcodebuild build-for-testing -project Souvenirs.xcodeproj -scheme Souvenirs -destination "id=$IPHONE" | xcbeautify --renderer github-actions
           wait
-          xcodebuild test-without-building -project Souvenirs.xcodeproj -scheme Souvenirs \
-            -only-testing:${{ matrix.cible }} -destination "id=$IPHONE" \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
-            -resultBundlePath tests.xcresult | xcbeautify --renderer github-actions
+          tester() {
+            rm -rf tests.xcresult
+            xcodebuild test-without-building -project Souvenirs.xcodeproj -scheme Souvenirs \
+              -only-testing:${{ matrix.cible }} -destination "id=$IPHONE" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+              -resultBundlePath tests.xcresult | tee essai.log | xcbeautify --renderer github-actions
+          }
+          # Le Mac perd parfois le robot de test avant le premier test. Un test raté, lui, n'a pas de second essai.
+          tester || { grep -q -- '-Runner (.*encountered an error' essai.log && ! grep -q "^Test Case.*started" essai.log && tester; }
       - if: always()
         run: xcrun xcresulttool export attachments --path tests.xcresult --output-path captures
       - if: always()
