@@ -1,14 +1,20 @@
 import CoreImage
 import SwiftUI
 
+private let contexte = CIContext()
+
+/// Hors de l'écran principal : le doigt n'attend jamais l'image.
+private func rendre(_ source: CIImage, _ valeurs: [Ajustement: Int]) async -> UIImage? {
+    contexte.createCGImage(ajuster(source, valeurs), from: source.extent).map { UIImage(cgImage: $0) }
+}
+
 /// Les réglages de « Ajuster », avec le dernier souvenir pour voir l'effet.
 struct EcranAjuster: View {
     @Bindable var journal: Journal
     @State private var source: CIImage?
     @State private var apercu: UIImage?
+    @State private var enCalcul = false
     @Environment(\.dismiss) private var fermer
-
-    private static let contexte = CIContext()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,7 +58,17 @@ struct EcranAjuster: View {
     }
 
     private func dessiner() {
-        guard let source, let image = Self.contexte.createCGImage(ajuster(source, journal.options.ajustements), from: source.extent) else { return }
-        apercu = UIImage(cgImage: image)
+        guard let source, !enCalcul else { return }
+        enCalcul = true
+        Task {
+            var faites: [Ajustement: Int]?
+            // Le doigt a pu bouger pendant le calcul : seule la dernière position compte.
+            while faites != journal.options.ajustements {
+                let valeurs = journal.options.ajustements
+                if let image = await rendre(source, valeurs) { apercu = image }
+                faites = valeurs
+            }
+            enCalcul = false
+        }
     }
 }

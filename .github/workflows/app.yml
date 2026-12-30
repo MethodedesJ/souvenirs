@@ -29,7 +29,7 @@ jobs:
             xcodebuild test-without-building -project Souvenirs.xcodeproj -scheme Souvenirs \
               -only-testing:${{ matrix.cible }} -destination "id=$IPHONE" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
-              -resultBundlePath tests.xcresult | tee essai.log | xcbeautify --renderer github-actions
+              -resultBundlePath tests.xcresult 2>&1 | tee essai.log | xcbeautify --renderer github-actions
           }
           # Le Mac perd parfois le robot de test avant le premier test. Un test raté, lui, n'a pas de second essai.
           tester || { grep -q -- '-Runner (.*encountered an error' essai.log && ! grep -q "^Test Case.*started" essai.log && tester; }
