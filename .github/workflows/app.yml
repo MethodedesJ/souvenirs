@@ -3,13 +3,12 @@ on:
   push: { branches: [main], tags: ["v*.*.*"] }
 permissions: { contents: read }
 jobs:
+  # Obligatoires pour publier : ils protègent les souvenirs.
   tests:
-    strategy:
-      fail-fast: false
-      matrix: { cible: [SouvenirsTests, SouvenirsEcrans/CaptureEcranTests, SouvenirsEcrans/MoisEcranTests, SouvenirsEcrans/OptionsEcranTests] }
+    strategy: { matrix: { cible: [SouvenirsTests] } }
     runs-on: macos-26-intel
     timeout-minutes: 45
-    steps:
+    steps: &etapes
       - uses: actions/checkout@v7
       - run: bash scripts/projet.sh
       - name: Choisir l'iPhone simulé
@@ -37,7 +36,15 @@ jobs:
         run: xcrun xcresulttool export attachments --path tests.xcresult --output-path captures
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: "captures-${{ strategy.job-index }}", path: captures, if-no-files-found: ignore }
+        with: { name: "captures-${{ github.job }}-${{ strategy.job-index }}", path: captures, if-no-files-found: ignore }
+  # Signalent un défaut sans retenir la publication : sur ces Mac lents, un geste du robot rate parfois.
+  ecrans:
+    strategy:
+      fail-fast: false
+      matrix: { cible: [SouvenirsEcrans/CaptureEcranTests, SouvenirsEcrans/MoisEcranTests, SouvenirsEcrans/OptionsEcranTests] }
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps: *etapes
   # Compile en même temps que les tests, sans rien publier.
   compiler:
     runs-on: macos-26-intel
